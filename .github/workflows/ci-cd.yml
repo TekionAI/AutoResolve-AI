@@ -144,8 +144,9 @@ jobs:
           echo "Status without key: $status"
           test "$status" = "401"
 
-      # 17b. Prove MongoDB transactions work end to end
-      - name: Test Repair Order Transaction
+      # 17b. End-to-end smoke test on a real MongoDB replica set: repair
+      # orders, receiving stock, cancelling, concurrent booking, job completion
+      - name: Smoke Test (Parts, Receiving, Scheduling)
         run: docker compose exec -T backend node scripts/ci-smoke-test.js
 
       # 18. Display container status
