@@ -5,14 +5,22 @@ const Recommendation = require("../models/Recommendation");
 const RepairOrder = require("../models/RepairOrder");
 const Inventory = require("../models/Inventory");
 const VendorInventory = require("../models/VendorInventory");
-const Notification = require("../models/Notification");
-const User = require("../models/User");
+const IncomingStock = require("../models/IncomingStock");
+const Part = require("../models/Parts");
+const {
+  allocateFreeStock,
+  heldFor,
+  notifyStaff,
+  onOrderFor,
+  requiredQuantityFor,
+} = require("../services/stockAllocationService");
 
 const applyRecommendation = async (req, res) => {
   const session = await mongoose.startSession();
 
   try {
     let result;
+    let responseMessage = "Recommendation applied";
 
     await session.withTransaction(async () => {
       const recommendation = await Recommendation.findById(
@@ -116,7 +124,7 @@ const applyRecommendation = async (req, res) => {
         throw new Error("Sourcing allocation exceeds the required shortage");
       }
 
-      // Step 1: Deduct stock from every allocated source.
+      // Step 1: Deduct stock from every allocated source (it has left them).
       const sourceBreakdown = [];
       let transferredQuantity = 0;
 
@@ -187,35 +195,10 @@ const applyRecommendation = async (req, res) => {
         });
       }
 
-      // Step 2: Add the combined transferred stock to the destination.
-      let destinationStock = await Inventory.findOne({
-        dealership: dealershipId,
-        part: partId,
-      }).session(session);
-
-      if (!destinationStock) {
-        destinationStock = new Inventory({
-          dealership: dealershipId,
-          part: partId,
-          quantity: 0,
-          reservedQuantity: 0,
-          reservations: [],
-          reorderLevel: 5,
-        });
-      }
-
-      destinationStock.quantity += transferredQuantity;
-      destinationStock.lastStockUpdate = new Date();
-
-      // Step 3: Calculate the quantity this repair order still requires.
-      const requiredQuantity = repairOrder.requiredParts
-        .filter(
-          (item) => item.part.toString() === partId.toString()
-        )
-        .reduce(
-          (total, item) => total + item.requiredQuantity,
-          0
-        );
+      // Step 2: The stock is now on its way, but it is NOT on our shelf yet.
+      // Record it as incoming stock; it only becomes inventory when a
+      // Receiver checks it in (see incomingStockController).
+      const requiredQuantity = requiredQuantityFor(repairOrder, partId);
 
       if (requiredQuantity <= 0) {
         throw new Error(
@@ -223,157 +206,132 @@ const applyRecommendation = async (req, res) => {
         );
       }
 
-      const existingReservation = destinationStock.reservations
-        .filter(
-          (item) =>
-            item.repairOrder.toString() === repairOrder._id.toString()
-        )
-        .reduce(
-          (total, item) => total + item.quantity,
-          0
-        );
+      const now = new Date();
 
-      const remainingRequired = Math.max(
-        0,
-        requiredQuantity - existingReservation
+      const incomingOrders = await IncomingStock.create(
+        validatedSources.map(({ source, quantity }) => {
+          const hours = Number(source.estimatedDeliveryHours);
+
+          return {
+            dealership: dealershipId,
+            part: partId,
+            repairOrder: repairOrder._id,
+            recommendation: recommendation._id,
+            sourceType: source.sourceType,
+            sourceDealership:
+              source.sourceType === "Sister Dealership"
+                ? source.dealership
+                : null,
+            vendor: source.sourceType === "Vendor" ? source.vendor : null,
+            sourceName: source.sourceName || "",
+            orderedQuantity: quantity,
+            status:
+              source.sourceType === "Vendor" ? "Ordered" : "In Transit",
+            expectedAt:
+              source.estimatedDeliveryHours != null && Number.isFinite(hours)
+                ? new Date(now.getTime() + hours * 3600000)
+                : null,
+            orderedBy: req.user._id,
+          };
+        }),
+        { session, ordered: true }
       );
 
+      // Step 3: Reserve any stock that is already free on our shelf
+      // (this job first). This may unblock the job straight away.
+      const allocation = await allocateFreeStock({
+        dealershipId,
+        partId,
+        preferRepairOrderIds: [repairOrder._id],
+        session,
+      });
 
-      // Include both existing unreserved stock and newly transferred stock.
-const availableToReserve = Math.max(
-  0,
-  destinationStock.quantity - destinationStock.reservedQuantity
-);
+      const quantityToReserve = allocation.allocations
+        .filter((item) => String(item.repairOrder) === String(repairOrder._id))
+        .reduce((total, item) => total + item.quantity, 0);
 
-const quantityToReserve = Math.min(
-  remainingRequired,
-  availableToReserve
-);
-      if (quantityToReserve > 0) {
-        const reservation = destinationStock.reservations.find(
-          (item) =>
-            item.repairOrder.toString() === repairOrder._id.toString()
-        );
+      // allocateFreeStock may have saved the job, so re-read it.
+      const updatedOrder = await RepairOrder.findById(repairOrder._id).session(
+        session
+      );
 
-        if (reservation) {
-          reservation.quantity += quantityToReserve;
-        } else {
-          destinationStock.reservations.push({
-            repairOrder: repairOrder._id,
-            quantity: quantityToReserve,
-          });
-        }
+      const allPartsReserved =
+        updatedOrder.status === "Ready for Service";
 
-        destinationStock.reservedQuantity += quantityToReserve;
+      if (updatedOrder.status === "Waiting for Parts") {
+        updatedOrder.isBlocked = true;
+        updatedOrder.blockedReason =
+          "Parts on order - waiting for the receiver to check them in";
+        await updatedOrder.save({ session });
       }
 
-      await destinationStock.save({ session });
+      // Step 4: Tell the Receivers what to expect.
+      const part = await Part.findById(partId).select("name partNumber").session(session);
+      const sourceNames = sourceBreakdown
+        .map((item) => item.sourceName || item.sourceType)
+        .join(", ");
 
-      // Step 4: Check whether every required part is fully reserved.
-      let allPartsReserved = true;
-
-      for (const requiredPart of repairOrder.requiredParts) {
-        const requiredPartQuantity = repairOrder.requiredParts
-          .filter(
-            (item) =>
-              item.part.toString() === requiredPart.part.toString()
-          )
-          .reduce(
-            (total, item) => total + item.requiredQuantity,
-            0
-          );
-
-        const partInventory = await Inventory.findOne({
-          dealership: dealershipId,
-          part: requiredPart.part,
-        }).session(session);
-
-        const reservedForThisOrder = partInventory
-          ? partInventory.reservations
-              .filter(
-                (item) =>
-                  item.repairOrder.toString() ===
-                  repairOrder._id.toString()
-              )
-              .reduce(
-                (total, item) => total + item.quantity,
-                0
-              )
-          : 0;
-
-        if (reservedForThisOrder < requiredPartQuantity) {
-          allPartsReserved = false;
-          break;
-        }
-      }
-
-      // Step 5: Unblock only when all required parts are reserved.
-      const wasBlocked = repairOrder.isBlocked;
-
-      if (allPartsReserved) {
-        repairOrder.status = "Ready for Service";
-        repairOrder.isBlocked = false;
-        repairOrder.blockedReason = null;
-      } else {
-        repairOrder.status = "Waiting for Parts";
-        repairOrder.isBlocked = true;
-        repairOrder.blockedReason =
-          "One or more required parts are still unavailable";
-      }
-
-      await repairOrder.save({ session });
-
-      // Step 6: Notify Managers and Service Advisors when unblocked.
-      if (wasBlocked && allPartsReserved) {
-        const recipients = await User.find({
-          dealership: dealershipId,
-          role: { $in: ["Manager", "Service Advisor"] },
-          isActive: true,
-        })
-          .select("_id")
-          .session(session);
-
-        const notifications = recipients.map((recipient) => ({
-          recipient: recipient._id,
-          dealership: dealershipId,
-          type: "REPAIR_ORDER_UNBLOCKED",
-          title: "Repair Order Unblocked",
-          message: `Repair order ${repairOrder.roNumber} now has all required parts reserved and is ready for service.`,
+      await notifyStaff(
+        dealershipId,
+        ["Receiver"],
+        {
+          type: "INCOMING_STOCK",
+          title: "Incoming stock expected",
+          message: `${transferredQuantity} x ${part?.name || "part"} expected from ${sourceNames} for repair order ${repairOrder.roNumber}.`,
           relatedEntity: {
-            entityType: "RepairOrder",
-            entityId: repairOrder._id,
+            entityType: "IncomingStock",
+            entityId: incomingOrders[0]._id,
           },
-        }));
+        },
+        session
+      );
 
-        if (notifications.length > 0) {
-          await Notification.insertMany(notifications, { session });
-        }
-      }
-
-      // Step 7: Mark the recommendation as applied.
+      // Step 5: Mark the recommendation as applied.
       recommendation.status = "Applied";
       await recommendation.save({ session });
+
+      const destinationStock = await Inventory.findOne({
+        dealership: dealershipId,
+        part: partId,
+      }).session(session);
+
+      const onOrder = await onOrderFor(repairOrder._id, partId, session);
 
       result = {
         recommendationId: recommendation._id,
         repairOrderNumber: repairOrder.roNumber,
         partId,
         sourceBreakdown,
+        // Kept for the frontend: units now on their way.
         transferredQuantity,
+        incomingOrders: incomingOrders.map((item) => ({
+          _id: item._id,
+          sourceName: item.sourceName,
+          orderedQuantity: item.orderedQuantity,
+          status: item.status,
+          expectedAt: item.expectedAt,
+        })),
         reservedQuantity: quantityToReserve,
+        // Still uncovered after counting reserved + on-order stock.
         remainingShortage: Math.max(
           0,
-          requiredQuantity - existingReservation - quantityToReserve
+          requiredQuantity -
+            heldFor(destinationStock, repairOrder._id) -
+            onOrder
         ),
         allPartsReserved,
-        repairOrderStatus: repairOrder.status,
+        repairOrderStatus: updatedOrder.status,
         recommendationStatus: recommendation.status,
       };
+
+      responseMessage = allPartsReserved
+        ? "Recommendation applied. Free stock covered this job and it is ready for service."
+        : `Recommendation applied. ${transferredQuantity} unit(s) are on order and will be added to stock when the receiver checks them in.`;
     });
 
     return res.status(200).json({
       success: true,
-      message: "Recommendation applied and inventory updated successfully",
+      message: responseMessage,
       data: result,
     });
   } catch (error) {

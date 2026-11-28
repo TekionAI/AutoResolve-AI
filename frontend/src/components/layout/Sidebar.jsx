@@ -12,6 +12,7 @@ import {
   LineChart,
   Users,
   Settings,
+  PackageCheck,
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -20,6 +21,7 @@ const navItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/', roles: ['Manager', 'Service Advisor', 'Technician'] },
   { icon: Wrench, label: 'Repair Orders', path: '/repair-orders', roles: ['Manager', 'Service Advisor', 'Technician'] },
   { icon: Box, label: 'Inventory', path: '/inventory', roles: ['Manager', 'Service Advisor'] },
+  { icon: PackageCheck, label: 'Receiving', path: '/receiving', roles: ['Manager', 'Service Advisor', 'Receiver'] },
   { icon: Settings, label: 'Parts Master', path: '/parts', roles: ['Manager', 'Service Advisor'] },
   { icon: MapPin, label: 'Dealerships', path: '/dealerships', roles: ['Manager'] },
   { icon: Truck, label: 'Vendors', path: '/vendors', roles: ['Manager', 'Service Advisor'] },

@@ -4,6 +4,8 @@ const express = require("express");
 const {
   createTechnician,
   getAllTechnicians,
+  updateTechnicianSkills,
+  getSkillOptions,
   getTechniciansByDealership,
   getMyTechnicianDashboard,
   startMyJob,
@@ -18,6 +20,20 @@ const router = express.Router();
 router.post("/", protect, authorize("Manager"), createTechnician);
 
 router.get("/", protect, authorize("Manager"), getAllTechnicians);
+
+router.get(
+  "/skill-options",
+  protect,
+  authorize("Manager"),
+  getSkillOptions
+);
+
+router.patch(
+  "/:id/skills",
+  protect,
+  authorize("Manager"),
+  updateTechnicianSkills
+);
 
 router.get(
   "/dealership/:dealershipId",

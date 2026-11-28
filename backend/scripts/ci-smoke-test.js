@@ -9,6 +9,15 @@
  * Both go through createRepairOrder, which runs inside a MongoDB transaction,
  * so this fails if MongoDB is not running as a replica set.
  *
+ * It then walks the rest of the parts-and-scheduling flow through the API:
+ *   3. users: a Receiver and a Technician with skills are created by the Manager
+ *   4. sourcing: applying a vendor recommendation does NOT add stock yet
+ *   5. receiving: partial + damaged delivery, over-delivery rejected, rest received
+ *   6. cancelling: a cancelled job's parts go to the waiting job, which unblocks
+ *   7. booking: two simultaneous bookings never overlap; double-click books once
+ *   8. job: start marks the bay Occupied; complete deducts parts, frees the bay
+ *   9. inventory records are consistent at the end
+ *
  * Run inside the backend container:
  *   docker compose exec -T backend node scripts/ci-smoke-test.js
  */
@@ -20,6 +29,15 @@ const Dealership = require("../models/Dealership");
 const Part = require("../models/Parts");
 const Inventory = require("../models/Inventory");
 const User = require("../models/User");
+const Technician = require("../models/Technician");
+const ServiceBay = require("../models/ServiceBay");
+const Schedule = require("../models/Schedule");
+const RepairOrder = require("../models/RepairOrder");
+const Vendor = require("../models/Vendor");
+const VendorInventory = require("../models/VendorInventory");
+const Recommendation = require("../models/Recommendation");
+const IncomingStock = require("../models/IncomingStock");
+const Notification = require("../models/Notification");
 
 const API_URL = process.env.SMOKE_API_URL || "http://127.0.0.1:5000/api";
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -68,6 +86,8 @@ const run = async () => {
     name: `CI Dealership ${runId}`,
     dealershipCode: `CI-${runId}`,
     location: { city: "Pune", state: "Maharashtra" },
+    // Open every day, so the test behaves the same whatever day CI runs.
+    weeklyOffs: [],
   });
 
   const part = await Part.create({
@@ -159,7 +179,324 @@ const run = async () => {
     "one reservation recorded per repair order"
   );
 
-  console.log("SMOKE TEST PASSED: transactions work end to end.");
+  const roA = inStock.body.data;
+  const roB = shortOrder.body.data;
+  const detail = (res) =>
+    `HTTP ${res.status}${res.body?.message ? `: ${res.body.message}` : ""}`;
+  const stockNow = () =>
+    Inventory.findOne({ dealership: dealership._id, part: part._id });
+  const heldFor = (inv, roId) =>
+    inv.reservations
+      .filter((r) => String(r.repairOrder) === String(roId))
+      .reduce((total, r) => total + r.quantity, 0);
+  const loginAs = async (userEmail, label) => {
+    const res = await api("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: userEmail, password }),
+    });
+    expect(res.status === 200 && res.body.token, `${label} can log in`);
+    return res.body.token;
+  };
+
+  // ---------------------------------------------------------------------
+  console.log("\n[3] Creating a Receiver and a Technician with skills...");
+  const receiverEmail = `ci-receiver-${runId.toLowerCase()}@autoresolve.test`;
+  const techEmail = `ci-tech-${runId.toLowerCase()}@autoresolve.test`;
+
+  const receiverRes = await api("/auth/users", {
+    method: "POST",
+    token,
+    body: JSON.stringify({
+      name: "CI Receiver",
+      email: receiverEmail,
+      password,
+      role: "Receiver",
+      dealership: String(dealership._id),
+    }),
+  });
+  expect(receiverRes.status === 201, `manager creates a Receiver (${detail(receiverRes)})`);
+
+  const techRes = await api("/auth/users", {
+    method: "POST",
+    token,
+    body: JSON.stringify({
+      name: "CI Technician",
+      email: techEmail,
+      password,
+      role: "Technician",
+      dealership: String(dealership._id),
+      skills: ["Brakes", " brakes "],
+    }),
+  });
+  expect(techRes.status === 201, `manager creates a Technician (${detail(techRes)})`);
+
+  const techUser = await User.findOne({ email: techEmail });
+  let technician = await Technician.findById(techUser.technician);
+  expect(
+    technician && technician.skills.join() === "Brakes",
+    `new technician is saved with skills, duplicates removed (got ${technician?.skills})`
+  );
+
+  const skillsRes = await api(`/technicians/${technician._id}/skills`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify({ skills: ["Brakes", "Engine"] }),
+  });
+  technician = await Technician.findById(technician._id);
+  expect(
+    skillsRes.status === 200 && technician.skills.join() === "Brakes,Engine",
+    `manager can edit technician skills (${detail(skillsRes)})`
+  );
+
+  const bay = await ServiceBay.create({
+    bayNumber: `CI-${runId}`,
+    dealership: dealership._id,
+    supportedServices: ["Brakes"],
+  });
+
+  const receiverToken = await loginAs(receiverEmail, "receiver");
+  const techToken = await loginAs(techEmail, "technician");
+
+  // ---------------------------------------------------------------------
+  console.log("\n[4] Applying a vendor recommendation for the short order...");
+  // RO-B needs 10, has 3 reserved: shortage of 7.
+  const vendor = await Vendor.create({
+    vendorCode: `CI-V-${runId}`,
+    name: "CI Parts Vendor",
+    address: { city: "Pune", state: "Maharashtra" },
+  });
+  const vendorStock = await VendorInventory.create({
+    vendor: vendor._id,
+    part: part._id,
+    availableQuantity: 20,
+    unitPrice: 2400,
+    estimatedDeliveryHours: 24,
+  });
+  const recommendation = await Recommendation.create({
+    repairOrder: roB._id,
+    recommendationType: "Parts Sourcing",
+    shortageDetails: { part: part._id, requiredQuantity: 7, availableQuantity: 0 },
+    proposedSources: [
+      {
+        sourceType: "Vendor",
+        vendor: vendor._id,
+        sourceName: "CI Parts Vendor",
+        quantity: 7,
+        unitPrice: 2400,
+        estimatedDeliveryHours: 24,
+      },
+    ],
+    explanation: "CI smoke test sourcing plan",
+    status: "Approved",
+  });
+
+  const receiverApply = await api(`/apply-recommendations/${recommendation._id}/apply`, {
+    method: "PUT",
+    token: receiverToken,
+  });
+  expect(receiverApply.status === 403, "a Receiver cannot apply recommendations");
+
+  const applyRes = await api(`/apply-recommendations/${recommendation._id}/apply`, {
+    method: "PUT",
+    token,
+  });
+  expect(applyRes.status === 200, `manager applies the recommendation (${detail(applyRes)})`);
+
+  let stockDoc = await stockNow();
+  expect(
+    stockDoc.quantity === 5,
+    `stock is NOT added before it is received (still ${stockDoc.quantity})`
+  );
+  expect(
+    (await VendorInventory.findById(vendorStock._id)).availableQuantity === 13,
+    "vendor stock is reduced by the 7 ordered"
+  );
+
+  const incoming = await IncomingStock.findOne({ recommendation: recommendation._id });
+  expect(
+    incoming && incoming.status === "Ordered" && incoming.orderedQuantity === 7,
+    "an incoming order for 7 units is created"
+  );
+  expect(
+    (await RepairOrder.findById(roB._id)).status === "Waiting for Parts",
+    "the short order is still Waiting for Parts"
+  );
+  expect(
+    (await Notification.countDocuments({ type: "INCOMING_STOCK", dealership: dealership._id })) > 0,
+    "the Receiver is notified that stock is expected"
+  );
+
+  // ---------------------------------------------------------------------
+  console.log("\n[5] Receiver checks the delivery in...");
+  const list = await api("/incoming-stock", { token: receiverToken });
+  expect(
+    list.status === 200 && list.body.data.some((i) => String(i._id) === String(incoming._id)),
+    "the Receiver sees the expected delivery"
+  );
+
+  const techReceive = await api(`/incoming-stock/${incoming._id}/receive`, {
+    method: "PUT",
+    token: techToken,
+    body: JSON.stringify({ receivedQuantity: 1 }),
+  });
+  expect(techReceive.status === 403, "a Technician cannot receive stock");
+
+  const partial = await api(`/incoming-stock/${incoming._id}/receive`, {
+    method: "PUT",
+    token: receiverToken,
+    body: JSON.stringify({ receivedQuantity: 3, damagedQuantity: 1, notes: "1 box crushed" }),
+  });
+  expect(partial.status === 200, `partial delivery received: 3 OK, 1 damaged (${detail(partial)})`);
+
+  stockDoc = await stockNow();
+  expect(stockDoc.quantity === 8, `only the 3 good units are added (stock ${stockDoc.quantity})`);
+  expect(heldFor(stockDoc, roB._id) === 6, `they are reserved for the order they were bought for (holds ${heldFor(stockDoc, roB._id)})`);
+  expect(
+    (await IncomingStock.findById(incoming._id)).status === "Partially Received",
+    "delivery is Partially Received"
+  );
+  expect(
+    (await Notification.countDocuments({ type: "DELIVERY_DAMAGED", dealership: dealership._id })) > 0,
+    "the Manager is told about the damaged unit"
+  );
+
+  const tooMany = await api(`/incoming-stock/${incoming._id}/receive`, {
+    method: "PUT",
+    token: receiverToken,
+    body: JSON.stringify({ receivedQuantity: 4 }),
+  });
+  expect(tooMany.status === 400, "receiving more than is still expected is rejected");
+
+  const rest = await api(`/incoming-stock/${incoming._id}/receive`, {
+    method: "PUT",
+    token: receiverToken,
+    body: JSON.stringify({ receivedQuantity: 3 }),
+  });
+  expect(rest.status === 200, `remaining 3 received (${detail(rest)})`);
+  expect(
+    (await IncomingStock.findById(incoming._id)).status === "Received",
+    "delivery is fully Received"
+  );
+
+  stockDoc = await stockNow();
+  expect(
+    stockDoc.quantity === 11 && heldFor(stockDoc, roB._id) === 9,
+    `stock 11, short order holds 9 of 10 (got ${stockDoc.quantity} / ${heldFor(stockDoc, roB._id)})`
+  );
+  expect(
+    (await RepairOrder.findById(roB._id)).status === "Waiting for Parts",
+    "1 unit short because of the damage, so still Waiting for Parts"
+  );
+
+  // ---------------------------------------------------------------------
+  console.log("\n[6] Cancelling the in-stock order releases its parts...");
+  const cancelRes = await api(`/repair-orders/${roA._id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status: "Cancelled" }),
+  });
+  expect(cancelRes.status === 200, `in-stock order cancelled (${detail(cancelRes)})`);
+
+  stockDoc = await stockNow();
+  expect(heldFor(stockDoc, roA._id) === 0, "the cancelled order holds no parts");
+  expect(heldFor(stockDoc, roB._id) === 10, "a freed part went to the waiting order (holds 10)");
+  expect(
+    (await RepairOrder.findById(roB._id)).status === "Ready for Service",
+    "the waiting order is now Ready for Service"
+  );
+
+  // ---------------------------------------------------------------------
+  console.log("\n[7] Two advisors book at the same moment...");
+  // One unit is still free, so this order is in stock and Ready.
+  const roCRes = await api("/repair-orders", {
+    method: "POST",
+    token,
+    body: JSON.stringify(newRepairOrder("C", 1)),
+  });
+  expect(
+    roCRes.status === 201 && roCRes.body.data?.status === "Ready for Service",
+    `third order created and Ready (${detail(roCRes)})`
+  );
+  const roC = roCRes.body.data;
+
+  // Same technician, same bay, fired together.
+  const [bookB, bookC] = await Promise.all([
+    api(`/schedules/generate/${roB._id}`, { method: "POST", token }),
+    api(`/schedules/generate/${roC._id}`, { method: "POST", token }),
+  ]);
+  expect(
+    bookB.status === 201 && bookC.status === 201,
+    `both simultaneous bookings succeed (${detail(bookB)} / ${detail(bookC)})`
+  );
+
+  const schedB = await Schedule.findOne({ repairOrder: roB._id, status: "Scheduled" });
+  const schedC = await Schedule.findOne({ repairOrder: roC._id, status: "Scheduled" });
+  const overlap =
+    schedB.scheduledStart < schedC.scheduledEnd &&
+    schedC.scheduledStart < schedB.scheduledEnd;
+  expect(
+    !overlap,
+    `no double-booking: ${schedB.scheduledStart.toISOString()} and ${schedC.scheduledStart.toISOString()}`
+  );
+
+  const again = await api(`/schedules/generate/${roB._id}`, { method: "POST", token });
+  expect(again.status === 400, "booking the same order twice is rejected");
+  expect(
+    (await Schedule.countDocuments({ repairOrder: roB._id })) === 1,
+    "the order has exactly one booking"
+  );
+
+  // ---------------------------------------------------------------------
+  console.log("\n[8] Technician starts and completes the job...");
+  // Move the booking to "now" so it can be started (the real slot is later).
+  const startAt = new Date(Date.now() - 60 * 1000);
+  await Schedule.updateOne(
+    { _id: schedB._id },
+    { $set: { scheduledStart: startAt, scheduledEnd: new Date(startAt.getTime() + 60 * 60000) } }
+  );
+
+  const start = await api(`/technicians/me/jobs/${roB._id}/start`, {
+    method: "PATCH",
+    token: techToken,
+  });
+  expect(start.status === 200, `technician starts the job (${detail(start)})`);
+  expect((await ServiceBay.findById(bay._id)).status === "Occupied", "bay is Occupied");
+
+  const cancelRunning = await api(`/repair-orders/${roB._id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status: "Cancelled" }),
+  });
+  expect(cancelRunning.status === 400, "a job in progress cannot be cancelled");
+
+  const complete = await api(`/technicians/me/jobs/${roB._id}/complete`, {
+    method: "PATCH",
+    token: techToken,
+  });
+  expect(complete.status === 200, `technician completes the job (${detail(complete)})`);
+
+  stockDoc = await stockNow();
+  expect(stockDoc.quantity === 1, `the 10 parts used are deducted (stock ${stockDoc.quantity})`);
+  expect(heldFor(stockDoc, roB._id) === 0, "the completed job's reservation is cleared");
+  expect(heldFor(stockDoc, roC._id) === 1, "the other job keeps its reserved part");
+  expect((await ServiceBay.findById(bay._id)).status === "Available", "bay is Available again");
+  expect(
+    (await Technician.findById(technician._id)).availabilityStatus === "Available",
+    "technician is Available again"
+  );
+
+  // ---------------------------------------------------------------------
+  console.log("\n[9] Checking inventory records are consistent...");
+  const allStock = await Inventory.find({ dealership: dealership._id });
+  const consistent = allStock.every(
+    (inv) =>
+      inv.reservedQuantity === inv.reservations.reduce((t, r) => t + r.quantity, 0) &&
+      inv.reservedQuantity <= inv.quantity &&
+      inv.quantity >= 0
+  );
+  expect(consistent, "reserved = sum of reservations, never more than stock");
+
+  console.log("\nSMOKE TEST PASSED: transactions, receiving, cancelling, booking and job completion work end to end.");
 };
 
 run()

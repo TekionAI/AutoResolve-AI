@@ -22,6 +22,7 @@ import AIDecisionCentre from './pages/AIDecisionCentre';
 import Scheduling from './pages/Scheduling';
 import Analytics from './pages/Analytics';
 import Users from './pages/Users';
+import Receiving from './pages/Receiving';
 
 function RoleRoute({ allowedRoles, children }) {
   const { user, loading } = useAuth();
@@ -42,6 +43,11 @@ function DashboardRouter() {
 
   if (user.role === 'Technician') {
     return <TechnicianDashboard />;
+  }
+
+  // Receivers only check stock in, so their home screen is Receiving.
+  if (user.role === 'Receiver') {
+    return <Receiving />;
   }
 
   return <Dashboard />;
@@ -99,6 +105,12 @@ export default function App() {
         <Route path="scheduling" element={
           <RoleRoute allowedRoles={['Manager', 'Service Advisor']}>
             <Scheduling />
+          </RoleRoute>
+        } />
+
+        <Route path="receiving" element={
+          <RoleRoute allowedRoles={['Manager', 'Service Advisor', 'Receiver']}>
+            <Receiving />
           </RoleRoute>
         } />
 

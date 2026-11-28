@@ -5,6 +5,11 @@ const RepairOrder = require("../models/RepairOrder");
 const Inventory = require("../models/Inventory");
 const Notification = require("../models/Notification");
 const User = require("../models/User");
+const Schedule = require("../models/Schedule");
+const {
+  allocateFreeStock,
+  releaseReservations,
+} = require("../services/stockAllocationService");
 
 require("../models/Technician");
 require("../models/ServiceBay");
@@ -246,6 +251,104 @@ const getRepairOrderById = async (req, res) => {
   }
 };
 
+// Cancelling a job must give back the parts it was holding, otherwise that
+// stock stays locked forever. Runs in one transaction.
+const cancelRepairOrder = async (req, res) => {
+  const session = await mongoose.startSession();
+
+  try {
+    let result;
+
+    await session.withTransaction(async () => {
+      const repairOrder = await RepairOrder.findOne({
+        _id: req.params.id,
+        dealership: req.user.dealership,
+      }).session(session);
+
+      if (!repairOrder) {
+        const error = new Error("Repair order not found");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      if (["In Progress", "Completed"].includes(repairOrder.status)) {
+        const error = new Error(
+          `A repair order that is ${repairOrder.status.toLowerCase()} cannot be cancelled`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const alreadyCancelled = repairOrder.status === "Cancelled";
+
+      // Only the status changes here; other fields are left as they are.
+      repairOrder.status = "Cancelled";
+      repairOrder.isBlocked = false;
+      repairOrder.blockedReason = null;
+      await repairOrder.save({ session });
+
+      let released = [];
+      const reallocated = [];
+      const unblocked = [];
+
+      if (!alreadyCancelled) {
+        // 1. Free the technician and bay slots it was booked into.
+        await Schedule.updateMany(
+          {
+            repairOrder: repairOrder._id,
+            dealership: req.user.dealership,
+            status: { $in: ["Scheduled", "Delayed"] },
+          },
+          { $set: { status: "Cancelled" } },
+          { session }
+        );
+
+        // 2. Release its reserved parts...
+        released = await releaseReservations(
+          repairOrder._id,
+          req.user.dealership,
+          session
+        );
+
+        // 3. ...and offer them to other jobs waiting for the same parts.
+        for (const item of released) {
+          const allocation = await allocateFreeStock({
+            dealershipId: req.user.dealership,
+            partId: item.part,
+            session,
+          });
+          reallocated.push(...allocation.allocations);
+          unblocked.push(...allocation.unblocked);
+        }
+      }
+
+      result = { repairOrder, released, reallocated, unblocked };
+    });
+
+    const freedUnits = result.released.reduce((t, i) => t + i.quantity, 0);
+
+    return res.status(200).json({
+      success: true,
+      message:
+        "Repair order cancelled" +
+        (freedUnits ? `. ${freedUnits} reserved part(s) released` : "") +
+        (result.unblocked.length
+          ? `. Now ready for service: ${result.unblocked.join(", ")}`
+          : ""),
+      data: result.repairOrder,
+      releasedParts: result.released,
+      reallocated: result.reallocated,
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 400).json({
+      success: false,
+      message: error.message,
+    });
+  } finally {
+    await session.endSession();
+  }
+};
+
 const updateRepairOrder = async (req, res) => {
   try {
     const updateData = { ...req.body };
@@ -253,6 +356,10 @@ const updateRepairOrder = async (req, res) => {
     // Prevent changing the repair order's dealership or ID.
     delete updateData.dealership;
     delete updateData._id;
+
+    if (updateData.status === "Cancelled") {
+      return cancelRepairOrder(req, res);
+    }
 
     const repairOrder = await RepairOrder.findOneAndUpdate(
       {

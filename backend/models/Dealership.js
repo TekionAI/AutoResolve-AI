@@ -1,5 +1,6 @@
 
 const mongoose = require("mongoose");
+const { IANAZone } = require("luxon");
 
 const dealershipSchema = new mongoose.Schema(
   {
@@ -31,6 +32,28 @@ const dealershipSchema = new mongoose.Schema(
     },
     email: {
       type: String,
+    },
+    // IANA time zone the dealership works in. Shift times like "09:00"
+    // are read in this zone, not in the server's zone (Render runs in UTC).
+    timeZone: {
+      type: String,
+      default: "Asia/Kolkata",
+      validate: {
+        validator: (value) => IANAZone.isValidZone(value),
+        message: (props) => `${props.value} is not a valid IANA time zone`,
+      },
+    },
+    // Days the dealership is closed, as luxon weekdays:
+    // 1 = Monday ... 7 = Sunday. Default: closed on Sundays.
+    weeklyOffs: {
+      type: [
+        {
+          type: Number,
+          min: 1,
+          max: 7,
+        },
+      ],
+      default: [7],
     },
     isActive: {
       type: Boolean,
