@@ -22,6 +22,7 @@ const serviceBayRoutes = require("./routes/serviceBayRoutes");
 const scheduleRoutes = require("./routes/scheduleRoutes");
 const authRoutes = require("./routes/authRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
+const incomingStockRoutes = require("./routes/incomingStockRoutes");
 
 const app = express();
 
@@ -42,6 +43,7 @@ app.use("/api/service-bays", serviceBayRoutes);
 app.use("/api/schedules", scheduleRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/incoming-stock", incomingStockRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({

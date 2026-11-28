@@ -4,6 +4,7 @@ const User = require("../models/User");
 const mongoose = require("mongoose");
 const Dealership = require("../models/Dealership");
 const Technician = require("../models/Technician");
+const { normalizeSkills } = require("../utils/skills");
 
 const createUserWithLinkedTechnician = async ({
   name,
@@ -12,6 +13,7 @@ const createUserWithLinkedTechnician = async ({
   role,
   dealership,
   isActive = true,
+  skills = [],
 }) => {
   let technicianRecord = null;
 
@@ -25,6 +27,8 @@ const createUserWithLinkedTechnician = async ({
       employeeId,
       name,
       dealership,
+      // Without skills the slot finder can never pick this technician.
+      skills,
     });
   }
 
@@ -250,6 +254,7 @@ const getUsers = async (req, res) => {
     })
       .select("-password")
       .populate("dealership", "name dealershipCode location")
+      .populate("technician", "employeeId skills availabilityStatus")
       .sort({ createdAt: -1 });
 
     return res.status(200).json({
@@ -288,6 +293,7 @@ const createManagedUser = async (req, res) => {
       "Manager",
       "Service Advisor",
       "Technician",
+      "Receiver",
     ];
 
     if (!allowedRoles.includes(role)) {
@@ -341,12 +347,16 @@ const createManagedUser = async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    const skills =
+      role === "Technician" ? normalizeSkills(req.body.skills) : [];
+
     const user = await createUserWithLinkedTechnician({
       name: name.trim(),
       email: normalizedEmail,
       password: hashedPassword,
       role,
       dealership,
+      skills,
     });
 
     const createdUser = await User.findById(user._id)
@@ -366,7 +376,7 @@ const createManagedUser = async (req, res) => {
       });
     }
 
-    return res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message,
     });
