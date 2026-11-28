@@ -129,6 +129,10 @@ jobs:
               ]
             }'
 
+      # 17b. Prove MongoDB transactions work end to end
+      - name: Test Repair Order Transaction
+        run: docker compose exec -T backend node scripts/ci-smoke-test.js
+
       # 18. Display container status
       - name: Container Status
         if: always()
