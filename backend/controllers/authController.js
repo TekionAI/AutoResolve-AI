@@ -1,4 +1,3 @@
-
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
@@ -12,6 +11,7 @@ const createUserWithLinkedTechnician = async ({
   password,
   role,
   dealership,
+  isActive = true,
 }) => {
   let technicianRecord = null;
 
@@ -36,6 +36,7 @@ const createUserWithLinkedTechnician = async ({
       role,
       dealership,
       technician: technicianRecord?._id || null,
+      isActive,
     });
 
     return user;
@@ -119,17 +120,22 @@ const register = async (req, res) => {
       password: hashedPassword,
       role,
       dealership,
+      // #11: public sign-ups wait for a manager to approve them
+      isActive: false,
     });
 
     return res.status(201).json({
       success: true,
-      message: "User registered successfully",
+      pendingApproval: true,
+      message:
+        "Registration received. A manager must approve your account before you can sign in.",
       data: {
         id: user._id,
         name: user.name,
         email: user.email,
         role: user.role,
         dealership: user.dealership,
+        isActive: user.isActive,
       },
     });
   } catch (error) {
@@ -163,7 +169,7 @@ const login = async (req, res) => {
       email: email.trim().toLowerCase(),
     }).select("+password");
 
-    if (!user || !user.isActive) {
+    if (!user) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password",
@@ -176,6 +182,17 @@ const login = async (req, res) => {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password",
+      });
+    }
+
+    // #11: checked only after the password matches, so this message
+    // never tells a stranger which emails are registered
+    if (!user.isActive) {
+      return res.status(403).json({
+        success: false,
+        pendingApproval: true,
+        message:
+          "Your account is waiting for manager approval. Please try again later.",
       });
     }
 
@@ -356,9 +373,103 @@ const createManagedUser = async (req, res) => {
   }
 };
 
+// #11 helper: find a user in the manager's own dealership
+const findUserInOwnDealership = async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid user ID.",
+    });
+    return null;
+  }
+
+  const user = await User.findOne({
+    _id: id,
+    dealership: req.user.dealership,
+  });
+
+  if (!user) {
+    res.status(404).json({
+      success: false,
+      message: "User not found in your dealership.",
+    });
+    return null;
+  }
+
+  return user;
+};
+
+// MANAGER: APPROVE A PENDING SIGN-UP (#11)
+const approveUser = async (req, res) => {
+  try {
+    const user = await findUserInOwnDealership(req, res);
+    if (!user) return;
+
+    if (user.isActive) {
+      return res.status(400).json({
+        success: false,
+        message: "This user is already active.",
+      });
+    }
+
+    user.isActive = true;
+    await user.save();
+
+    const approvedUser = await User.findById(user._id)
+      .select("-password")
+      .populate("dealership", "name dealershipCode location");
+
+    return res.status(200).json({
+      success: true,
+      message: "User approved.",
+      data: approvedUser,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// MANAGER: REJECT A PENDING SIGN-UP (#11)
+const rejectUser = async (req, res) => {
+  try {
+    const user = await findUserInOwnDealership(req, res);
+    if (!user) return;
+
+    if (user.isActive) {
+      return res.status(400).json({
+        success: false,
+        message: "Only pending sign-ups can be rejected.",
+      });
+    }
+
+    if (user.technician) {
+      await Technician.findByIdAndDelete(user.technician);
+    }
+
+    await User.findByIdAndDelete(user._id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Sign-up rejected and removed.",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 module.exports = {
   register,
   login,
   getUsers,
   createManagedUser,
+  approveUser,
+  rejectUser,
 };
