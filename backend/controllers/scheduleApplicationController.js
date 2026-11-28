@@ -4,6 +4,11 @@ const RepairOrder = require("../models/RepairOrder");
 const Schedule = require("../models/Schedule");
 const Technician = require("../models/Technician");
 const ServiceBay = require("../models/ServiceBay");
+const {
+  claimBookingLocks,
+  getDealershipSettings,
+  isWithinShift,
+} = require("../services/schedulingService");
 
 const matchesAnyCapability = (capabilities, requiredServices) => {
   return requiredServices.some((service) =>
@@ -12,11 +17,6 @@ const matchesAnyCapability = (capabilities, requiredServices) => {
         capability.toLowerCase() === service.toLowerCase()
     )
   );
-};
-
-const getTimeInMinutes = (time) => {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
 };
 
 const applyScheduleRecommendation = async (req, res) => {
@@ -102,11 +102,13 @@ const applyScheduleRecommendation = async (req, res) => {
         _id: proposed.technician,
         dealership: dealershipId,
         isActive: true,
-        availabilityStatus: "Available",
+        // Busy now is fine for a later slot (overlaps are checked below);
+        // only technicians on leave can't be booked.
+        availabilityStatus: { $ne: "On Leave" },
       }).session(session);
 
       if (!technician) {
-        throw new Error("Technician not found or access denied");
+        throw new Error("Technician not found, on leave or access denied");
       }
 
       if (
@@ -122,11 +124,13 @@ const applyScheduleRecommendation = async (req, res) => {
         _id: proposed.serviceBay,
         dealership: dealershipId,
         isActive: true,
-        status: "Available",
+        // Occupied now is fine for a later slot (overlaps are checked
+        // below); only bays under maintenance can't be booked.
+        status: { $ne: "Maintenance" },
       }).session(session);
 
       if (!serviceBay) {
-        throw new Error("Service bay not found or access denied");
+        throw new Error("Service bay not found, under maintenance or access denied");
       }
 
       if (
@@ -164,23 +168,30 @@ const applyScheduleRecommendation = async (req, res) => {
         throw new Error("Proposed slot does not match repair duration");
       }
 
-      if (start.toDateString() !== end.toDateString()) {
+      // Check the shift in the dealership's local time, not the server's
+      // (Render runs in UTC).
+      const dealershipSettings = await getDealershipSettings(
+        dealershipId,
+        session
+      );
+
+      const shiftCheck = isWithinShift(
+        start,
+        end,
+        technician.shiftStart,
+        technician.shiftEnd,
+        dealershipSettings
+      );
+
+      if (shiftCheck.reason === "multi-day") {
         throw new Error("Proposed schedule must fit within one shift");
       }
 
-      const shiftStart = getTimeInMinutes(technician.shiftStart);
-      const shiftEnd = getTimeInMinutes(technician.shiftEnd);
+      if (shiftCheck.reason === "weekly-off") {
+        throw new Error("Proposed schedule falls on the dealership's weekly off");
+      }
 
-      const proposedStartMinutes =
-        start.getHours() * 60 + start.getMinutes();
-
-      const proposedEndMinutes =
-        end.getHours() * 60 + end.getMinutes();
-
-      if (
-        proposedStartMinutes < shiftStart ||
-        proposedEndMinutes > shiftEnd
-      ) {
+      if (!shiftCheck.ok) {
         throw new Error("Proposed schedule is outside technician shift hours");
       }
 
@@ -195,6 +206,15 @@ const applyScheduleRecommendation = async (req, res) => {
       if (existingSchedule) {
         throw new Error("Repair order already has an active schedule");
       }
+
+      // Claim the technician and bay before checking for clashes, so a
+      // booking made at the same moment (here or via "Generate schedule")
+      // collides with this one and is retried instead of double-booking.
+      await claimBookingLocks({
+        technicianId: technician._id,
+        serviceBayId: serviceBay._id,
+        session,
+      });
 
       const technicianConflict = await Schedule.findOne({
         dealership: dealershipId,

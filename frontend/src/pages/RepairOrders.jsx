@@ -48,6 +48,19 @@ export default function RepairOrders() {
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [selectedRO, setSelectedRO] = useState(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  // Managers and Service Advisors can cancel jobs that have not started.
+  const canCancel = (ro) =>
+    !isTechnician &&
+    ro &&
+    !['In Progress', 'Completed', 'Cancelled'].includes(ro.status);
+
+  const closeDetails = () => {
+    setSelectedRO(null);
+    setConfirmCancel(false);
+  };
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(initialForm);
 
@@ -171,6 +184,34 @@ export default function RepairOrders() {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const cancelRepairOrder = async () => {
+    if (!selectedRO) return;
+
+    // First click asks for confirmation; second click cancels.
+    if (!confirmCancel) {
+      setConfirmCancel(true);
+      return;
+    }
+
+    try {
+      setCancelling(true);
+      const res = await repairOrderService.update(selectedRO._id, {
+        status: 'Cancelled'
+      });
+      toast.success(res.data?.message || 'Repair order cancelled');
+      closeDetails();
+      await loadData();
+      notifyDataChanged();
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || 'Failed to cancel repair order'
+      );
+    } finally {
+      setCancelling(false);
+      setConfirmCancel(false);
     }
   };
 
@@ -475,7 +516,7 @@ export default function RepairOrders() {
               </div>
 
               <button
-                onClick={() => setSelectedRO(null)}
+                onClick={closeDetails}
                 className="rounded-lg p-2 text-slate-400 transition-colors
                   hover:bg-dark-700 hover:text-white"
               >
@@ -611,9 +652,27 @@ export default function RepairOrders() {
 
             </div>
 
-            <div className="flex justify-end border-t border-dark-700 p-5">
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-dark-700 p-5">
+              {canCancel(selectedRO) && (
+                <button
+                  onClick={cancelRepairOrder}
+                  disabled={cancelling}
+                  className={`mr-auto rounded-lg px-5 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    confirmCancel
+                      ? 'bg-red-600 text-white hover:bg-red-500'
+                      : 'border border-red-500/40 text-red-400 hover:bg-red-500/10'
+                  }`}
+                >
+                  {cancelling
+                    ? 'Cancelling...'
+                    : confirmCancel
+                      ? 'Yes, cancel it (releases reserved parts)'
+                      : 'Cancel repair order'}
+                </button>
+              )}
+
               <button
-                onClick={() => setSelectedRO(null)}
+                onClick={closeDetails}
                 className="rounded-lg bg-dark-700 px-5 py-2.5 text-sm
                   font-semibold text-white transition-colors
                   hover:bg-dark-600"

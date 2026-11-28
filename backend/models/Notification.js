@@ -27,6 +27,9 @@ const notificationSchema = new mongoose.Schema(
         "REPAIR_ORDER_UNBLOCKED",
         "JOB_ASSIGNED",
         "JOB_COMPLETED",
+        "INCOMING_STOCK",
+        "STOCK_RECEIVED",
+        "DELIVERY_DAMAGED",
         "GENERAL",
       ],
       default: "GENERAL",
@@ -48,7 +51,13 @@ const notificationSchema = new mongoose.Schema(
     relatedEntity: {
       entityType: {
         type: String,
-        enum: ["RepairOrder", "Recommendation", "Schedule", "Inventory"],
+        enum: [
+          "RepairOrder",
+          "Recommendation",
+          "Schedule",
+          "Inventory",
+          "IncomingStock",
+        ],
       },
       entityId: {
         type: mongoose.Schema.Types.ObjectId,

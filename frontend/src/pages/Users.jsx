@@ -12,9 +12,12 @@ import {
   Building2,
   ShieldCheck,
   Check,
-  Clock
+  Clock,
+  Pencil,
+  AlertTriangle
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import SkillsInput from '../components/common/SkillsInput';
 
 const extractArray = (response) => {
   const result = response?.data;
@@ -30,7 +33,8 @@ const initialForm = {
   email: '',
   password: '',
   role: 'Service Advisor',
-  dealership: ''
+  dealership: '',
+  skills: []
 };
 
 export default function Users() {
@@ -44,6 +48,46 @@ export default function Users() {
   const [roleFilter, setRoleFilter] = useState('All');
   const [form, setForm] = useState(initialForm);
   const [actingOn, setActingOn] = useState(null);
+  const [skillOptions, setSkillOptions] = useState([]);
+  const [editingUser, setEditingUser] = useState(null);
+  const [editSkills, setEditSkills] = useState([]);
+  const [savingSkills, setSavingSkills] = useState(false);
+
+  // Suggestions are optional: if they fail to load, skills can still be typed.
+  const loadSkillOptions = async () => {
+    try {
+      const res = await api.get('/technicians/skill-options');
+      setSkillOptions(extractArray(res));
+    } catch (error) {
+      console.error('Skill options error:', error);
+    }
+  };
+
+  const openSkillsEditor = (user) => {
+    setEditingUser(user);
+    setEditSkills(user.technician?.skills || []);
+  };
+
+  const saveSkills = async () => {
+    const technicianId = editingUser?.technician?._id;
+    if (!technicianId) return;
+
+    try {
+      setSavingSkills(true);
+      const res = await api.patch(`/technicians/${technicianId}/skills`, {
+        skills: editSkills
+      });
+      toast.success(res.data?.message || 'Skills updated');
+      setEditingUser(null);
+      await Promise.all([loadData(true), loadSkillOptions()]);
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || 'Failed to update skills.'
+      );
+    } finally {
+      setSavingSkills(false);
+    }
+  };
 
   const loadData = async (refresh = false) => {
     try {
@@ -72,6 +116,7 @@ export default function Users() {
 
   useEffect(() => {
     loadData();
+    loadSkillOptions();
   }, []);
 
   const filteredUsers = useMemo(() => {
@@ -176,10 +221,14 @@ export default function Users() {
     try {
       setSaving(true);
 
+      const { skills, ...rest } = form;
+
       await api.post('/auth/users', {
-        ...form,
+        ...rest,
         name: form.name.trim(),
-        email: form.email.trim().toLowerCase()
+        email: form.email.trim().toLowerCase(),
+        // Only technicians have skills; they decide what they can be booked for.
+        ...(form.role === 'Technician' ? { skills } : {})
       });
 
       toast.success('User created successfully.');
@@ -187,7 +236,7 @@ export default function Users() {
       setForm(initialForm);
       setShowForm(false);
 
-      await loadData(true);
+      await Promise.all([loadData(true), loadSkillOptions()]);
     } catch (error) {
       toast.error(
         error.response?.data?.message ||
@@ -221,6 +270,46 @@ export default function Users() {
           {user.role}
         </span>
       )
+    },
+    {
+      header: 'Skills',
+      accessor: 'skills',
+      render: user => {
+        if (user.role !== 'Technician') {
+          return <span className="text-sm text-slate-600">—</span>;
+        }
+
+        const skills = user.technician?.skills || [];
+
+        return (
+          <div className="flex min-w-[200px] max-w-[320px] flex-wrap items-center gap-1.5">
+            {skills.length === 0 ? (
+              <span className="flex items-center gap-1 text-xs font-medium text-red-400">
+                <AlertTriangle size={13} />
+                No skills – cannot be scheduled
+              </span>
+            ) : (
+              skills.map(skill => (
+                <span
+                  key={skill}
+                  className="rounded-md bg-blue-500/10 px-2 py-0.5 text-xs text-blue-300"
+                >
+                  {skill}
+                </span>
+              ))
+            )}
+            {user.technician?._id && (
+              <button
+                onClick={() => openSkillsEditor(user)}
+                className="flex items-center gap-1 rounded-md border border-dark-600 px-2 py-0.5 text-xs text-slate-300 hover:border-blue-500/50 hover:text-blue-300"
+              >
+                <Pencil size={11} />
+                Edit
+              </button>
+            )}
+          </div>
+        );
+      }
     },
     {
       header: 'Dealership',
@@ -431,6 +520,7 @@ export default function Users() {
           <option value="Manager">Manager</option>
           <option value="Service Advisor">Service Advisor</option>
           <option value="Technician">Technician</option>
+          <option value="Receiver">Receiver</option>
         </select>
       </div>
 
@@ -536,6 +626,7 @@ export default function Users() {
                   <option value="Service Advisor">Service Advisor</option>
                   <option value="Technician">Technician</option>
                   <option value="Manager">Manager</option>
+                  <option value="Receiver">Receiver</option>
                 </select>
               </div>
 
@@ -562,6 +653,26 @@ export default function Users() {
                 </select>
               </div>
 
+              {form.role === 'Technician' && (
+                <div>
+                  <label className="mb-1 block text-sm text-slate-300">
+                    Skills
+                  </label>
+                  <SkillsInput
+                    value={form.skills}
+                    onChange={skills =>
+                      setForm(previous => ({ ...previous, skills }))
+                    }
+                    suggestions={skillOptions}
+                  />
+                  <p className={`mt-1.5 text-xs ${form.skills.length ? 'text-slate-500' : 'text-amber-400'}`}>
+                    {form.skills.length
+                      ? 'Jobs are matched on these names (operation names and part categories).'
+                      : 'Without skills this technician cannot be scheduled. You can add them later.'}
+                  </p>
+                </div>
+              )}
+
               <div className="flex justify-end gap-3 border-t border-dark-700 pt-5">
                 <button
                   type="button"
@@ -581,6 +692,62 @@ export default function Users() {
               </div>
 
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT TECHNICIAN SKILLS MODAL */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4">
+          <div className="my-auto w-full max-w-xl rounded-xl border border-dark-700 bg-dark-800 p-6 shadow-2xl">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-white">
+                  Technician Skills
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  {editingUser.name}
+                  {editingUser.technician?.employeeId
+                    ? ` · ${editingUser.technician.employeeId}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                onClick={() => setEditingUser(null)}
+                className="rounded-lg p-2 text-slate-400 hover:bg-dark-700 hover:text-white"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <SkillsInput
+              value={editSkills}
+              onChange={setEditSkills}
+              suggestions={skillOptions}
+            />
+            <p className={`mt-2 text-xs ${editSkills.length ? 'text-slate-500' : 'text-amber-400'}`}>
+              {editSkills.length
+                ? 'The scheduler assigns jobs whose operation or part category matches one of these.'
+                : 'With no skills this technician will never be scheduled.'}
+            </p>
+
+            <div className="mt-6 flex justify-end gap-3 border-t border-dark-700 pt-5">
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="rounded-lg border border-dark-600 px-4 py-2 text-sm text-slate-300 hover:bg-dark-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={saveSkills}
+                disabled={savingSkills}
+                className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                {savingSkills ? 'Saving...' : 'Save Skills'}
+              </button>
+            </div>
           </div>
         </div>
       )}
