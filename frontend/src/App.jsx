@@ -7,6 +7,9 @@ import ProtectedRoute from './routes/ProtectedRoute';
 import { useAuth } from './context/AuthContext';
 
 import Login from './pages/Login';
+
+import Register from './pages/Register';
+import VerifyEmail from './pages/VerifyEmail';
 import Dashboard from './pages/Dashboard';
 import TechnicianDashboard from './pages/TechnicianDashboard';
 
@@ -54,7 +57,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-
+       <Route path="/register" element={<Register />} />
+       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route
         path="/"
         element={
@@ -63,6 +67,7 @@ export default function App() {
           </ProtectedRoute>
         }
       >
+     
         <Route index element={<DashboardRouter />} />
 
         <Route path="repair-orders" element={<RepairOrders />} />
