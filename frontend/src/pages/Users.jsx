@@ -451,7 +451,18 @@ export default function Users() {
                 className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
                 <div>
-                  <p className="font-medium text-white">{user.name}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium text-white">{user.name}</p>
+                    {user.emailVerified === false ? (
+                      <span className="rounded-md bg-slate-500/20 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+                        Email not verified
+                      </span>
+                    ) : (
+                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                        Email verified
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-400">
                     {user.email} · {user.role}
                     {user.createdAt
@@ -471,7 +482,8 @@ export default function Users() {
                   </button>
                   <button
                     onClick={() => handleApprove(user)}
-                    disabled={actingOn === user._id}
+                    disabled={actingOn === user._id || user.emailVerified === false}
+                    title={user.emailVerified === false ? 'Waiting for the user to verify their email' : ''}
                     className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
                   >
                     <Check size={15} />
