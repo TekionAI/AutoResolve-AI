@@ -2,6 +2,8 @@
 const Schedule = require("../models/Schedule");
 const Technician = require("../models/Technician");
 const ServiceBay = require("../models/ServiceBay");
+const Dealership = require("../models/Dealership");
+const { DateTime } = require("luxon");
 
 const matchesCapability = (capabilities, requiredServices) => {
   return requiredServices.some((service) =>
@@ -38,57 +40,131 @@ const hasOverlap = (start, end, bookings) => {
   );
 };
 
+const DEFAULT_TIME_ZONE = "Asia/Kolkata";
+const DEFAULT_WEEKLY_OFFS = [7]; // luxon weekday: 7 = Sunday
+
+const parseTime = (time) => {
+  const [hour, minute] = String(time).split(":").map(Number);
+  return { hour, minute: minute || 0 };
+};
+
+const toMinutesOfDay = ({ hour, minute }) => hour * 60 + minute;
+
+// Reads the time zone and weekly offs from a populated dealership,
+// or loads them when only an id is passed. Falls back to the defaults
+// for dealerships created before these fields existed.
+const getDealershipSettings = async (dealership, session = null) => {
+  let doc = dealership;
+
+  if (!doc || doc.timeZone === undefined) {
+    const id = dealership?._id || dealership;
+    doc = id
+      ? await Dealership.findById(id)
+          .select("timeZone weeklyOffs")
+          .session(session)
+          .lean()
+      : null;
+  }
+
+  return {
+    timeZone: doc?.timeZone || DEFAULT_TIME_ZONE,
+    // An empty list is a real setting (open every day); only a missing
+    // field (older dealerships) falls back to the default.
+    weeklyOffs: Array.isArray(doc?.weeklyOffs)
+      ? [...doc.weeklyOffs]
+      : DEFAULT_WEEKLY_OFFS,
+  };
+};
+
+// True when start-end falls on one working day, inside the shift,
+// in the dealership's local time.
+const isWithinShift = (start, end, shiftStart, shiftEnd, settings) => {
+  const { timeZone, weeklyOffs } = settings;
+  const localStart = DateTime.fromJSDate(new Date(start), { zone: timeZone });
+  const localEnd = DateTime.fromJSDate(new Date(end), { zone: timeZone });
+
+  if (!localStart.isValid || !localEnd.isValid) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  if (localStart.toISODate() !== localEnd.toISODate()) {
+    return { ok: false, reason: "multi-day" };
+  }
+
+  if (weeklyOffs.includes(localStart.weekday)) {
+    return { ok: false, reason: "weekly-off" };
+  }
+
+  const startMinutes = localStart.hour * 60 + localStart.minute;
+  const endMinutes = localEnd.hour * 60 + localEnd.minute;
+
+  if (
+    startMinutes < toMinutesOfDay(parseTime(shiftStart)) ||
+    endMinutes > toMinutesOfDay(parseTime(shiftEnd))
+  ) {
+    return { ok: false, reason: "outside-shift" };
+  }
+
+  return { ok: true };
+};
+
 const findAvailableSlot = (
   durationMinutes,
   shiftStart,
   shiftEnd,
   technicianBookings,
-  bayBookings
+  bayBookings,
+  {
+    timeZone = DEFAULT_TIME_ZONE,
+    weeklyOffs = DEFAULT_WEEKLY_OFFS,
+    now = new Date(),
+  } = {}
 ) => {
-  const now = new Date();
+  const nowMs = now.getTime();
+  const start = parseTime(shiftStart);
+  const end = parseTime(shiftEnd);
+
+  // "Today" means today at the dealership, not on the server.
+  const today = DateTime.fromJSDate(now, { zone: timeZone }).startOf("day");
 
   for (let dayOffset = 0; dayOffset < 14; dayOffset++) {
-    const day = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + dayOffset
-    );
+    const day = today.plus({ days: dayOffset });
 
-    const [startHour, startMinute] = shiftStart.split(":").map(Number);
-    const [endHour, endMinute] = shiftEnd.split(":").map(Number);
-
-    const shiftStartTime = new Date(
-      day.getFullYear(),
-      day.getMonth(),
-      day.getDate(),
-      startHour,
-      startMinute
-    );
-
-    const shiftEndTime = new Date(
-      day.getFullYear(),
-      day.getMonth(),
-      day.getDate(),
-      endHour,
-      endMinute
-    );
-
-    let candidateStart = new Date(
-      Math.max(now.getTime(), shiftStartTime.getTime())
-    );
-
-    const minutes = candidateStart.getMinutes();
-    const remainder = minutes % 15;
-
-    if (remainder !== 0 || candidateStart.getSeconds() !== 0) {
-      candidateStart.setMinutes(
-        minutes + (15 - remainder),
-        0,
-        0
-      );
-    } else {
-      candidateStart.setSeconds(0, 0);
+    if (weeklyOffs.includes(day.weekday)) {
+      continue;
     }
+
+    const shiftStartTime = day.set({
+      hour: start.hour,
+      minute: start.minute,
+      second: 0,
+      millisecond: 0,
+    });
+
+    const shiftEndTime = day
+      .set({
+        hour: end.hour,
+        minute: end.minute,
+        second: 0,
+        millisecond: 0,
+      })
+      .toJSDate();
+
+    let local = DateTime.fromMillis(
+      Math.max(nowMs, shiftStartTime.toMillis()),
+      { zone: timeZone }
+    );
+
+    // Round up to the next local quarter hour.
+    const remainder = local.minute % 15;
+
+    if (remainder !== 0 || local.second !== 0 || local.millisecond !== 0) {
+      local = local
+        .set({ second: 0, millisecond: 0 })
+        .plus({ minutes: 15 - remainder });
+    }
+
+    let candidateStart = local.toJSDate();
 
     while (true) {
       const candidateEnd = new Date(
@@ -127,13 +203,18 @@ const findAvailableSlot = (
   return null;
 };
 
-const findBestSchedule = async (repairOrder) => {
+const findBestSchedule = async (repairOrder, session = null) => {
   const dealershipId =
     repairOrder.dealership?._id || repairOrder.dealership;
 
   if (!dealershipId) {
     throw new Error("Repair order dealership is missing");
   }
+
+  const dealershipSettings = await getDealershipSettings(
+    repairOrder.dealership,
+    session
+  );
 
   const requiredServices = getRequiredServices(repairOrder);
 
@@ -146,17 +227,21 @@ const findBestSchedule = async (repairOrder) => {
     throw new Error("Repair order has no valid operation duration");
   }
 
+  // "Busy" only means the technician is on a job right now; future slots
+  // are checked against their bookings below. Only "On Leave" is skipped.
   const technicians = await Technician.find({
     dealership: dealershipId,
-    availabilityStatus: "Available",
+    availabilityStatus: { $ne: "On Leave" },
     isActive: true,
-  });
+  }).session(session);
 
+  // "Occupied" only means a job is running right now; future slots are
+  // checked against bookings below. Only bays under maintenance are skipped.
   const serviceBays = await ServiceBay.find({
     dealership: dealershipId,
-    status: "Available",
+    status: { $ne: "Maintenance" },
     isActive: true,
-  });
+  }).session(session);
 
   const candidates = [];
 
@@ -184,20 +269,21 @@ const findBestSchedule = async (repairOrder) => {
         dealership: dealershipId,
         technician: technician._id,
         status: { $in: ["Scheduled", "In Progress", "Delayed"] },
-      });
+      }).session(session);
 
       const bayBookings = await Schedule.find({
         dealership: dealershipId,
         serviceBay: bay._id,
         status: { $in: ["Scheduled", "In Progress", "Delayed"] },
-      });
+      }).session(session);
 
       const slot = findAvailableSlot(
         durationMinutes,
         technician.shiftStart,
         technician.shiftEnd,
         technicianBookings,
-        bayBookings
+        bayBookings,
+        dealershipSettings
       );
 
       if (slot) {
@@ -225,4 +311,39 @@ const findBestSchedule = async (repairOrder) => {
   return candidates[0] || null;
 };
 
-module.exports = { findBestSchedule };
+// Call inside a booking transaction, BEFORE creating the schedule.
+// Concurrent bookings of the same technician or bay collide here with a
+// write conflict; withTransaction retries the loser, which then sees the
+// winner's booking and picks another slot (or fails cleanly).
+const claimBookingLocks = async ({ technicianId, serviceBayId, session }) => {
+  if (!session) {
+    throw new Error("claimBookingLocks must run inside a transaction");
+  }
+
+  // Sequential on purpose: one transaction must not run operations in
+  // parallel. Always technician first, then bay, in the same order.
+  const technician = await Technician.updateOne(
+    { _id: technicianId },
+    { $inc: { bookingVersion: 1 } },
+    { session }
+  );
+  const bay = await ServiceBay.updateOne(
+    { _id: serviceBayId },
+    { $inc: { bookingVersion: 1 } },
+    { session }
+  );
+
+  if (technician.matchedCount === 0 || bay.matchedCount === 0) {
+    const error = new Error("Technician or service bay no longer exists");
+    error.statusCode = 409;
+    throw error;
+  }
+};
+
+module.exports = {
+  claimBookingLocks,
+  findBestSchedule,
+  findAvailableSlot,
+  getDealershipSettings,
+  isWithinShift,
+};

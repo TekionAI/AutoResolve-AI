@@ -3,10 +3,21 @@ const mongoose = require("mongoose");
 const RepairOrder = require("../models/RepairOrder");
 const Schedule = require("../models/Schedule");
 const Technician = require("../models/Technician");
+const ServiceBay = require("../models/ServiceBay");
+const Part = require("../models/Parts");
+const { normalizeSkills } = require("../utils/skills");
+const {
+  consumePartsForRepairOrder,
+} = require("../services/partConsumptionService");
 
 const createTechnician = async (req, res) => {
   try {
-    const technician = await Technician.create(req.body);
+    const technician = await Technician.create({
+      ...req.body,
+      // Always the Manager's own dealership, never one from the body.
+      dealership: req.user.dealership,
+      skills: normalizeSkills(req.body.skills),
+    });
 
     return res.status(201).json({
       success: true,
@@ -14,7 +25,7 @@ const createTechnician = async (req, res) => {
       data: technician,
     });
   } catch (error) {
-    return res.status(400).json({
+    return res.status(error.statusCode || 400).json({
       success: false,
       message: error.message,
     });
@@ -23,7 +34,10 @@ const createTechnician = async (req, res) => {
 
 const getAllTechnicians = async (req, res) => {
   try {
-    const technicians = await Technician.find()
+    // Managers only see their own dealership's technicians.
+    const technicians = await Technician.find({
+      dealership: req.user.dealership,
+    })
       .populate("dealership")
       .sort({ createdAt: -1 });
 
@@ -51,6 +65,90 @@ const getTechniciansByDealership = async (req, res) => {
       success: true,
       count: technicians.length,
       data: technicians,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// PATCH /api/technicians/:id/skills  { skills: ["Brake Service", ...] }
+// The slot finder only picks technicians whose skills match the job's
+// operation names or part categories, so this is what makes a technician
+// schedulable.
+const updateTechnicianSkills = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid technician ID",
+      });
+    }
+
+    const skills = normalizeSkills(req.body.skills);
+
+    const technician = await Technician.findOneAndUpdate(
+      { _id: req.params.id, dealership: req.user.dealership },
+      { $set: { skills } },
+      { new: true, runValidators: true }
+    );
+
+    if (!technician) {
+      return res.status(404).json({
+        success: false,
+        message: "Technician not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: skills.length
+        ? `Skills updated (${skills.length})`
+        : "Skills cleared. This technician cannot be scheduled until skills are added.",
+      data: technician,
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// GET /api/technicians/skill-options
+// Suggestions in the exact words the slot finder matches on: service bay
+// services, part categories, operation names and existing skills.
+const getSkillOptions = async (req, res) => {
+  try {
+    const dealership = req.user.dealership;
+
+    const [bayServices, partCategories, operationNames, existingSkills] =
+      await Promise.all([
+        ServiceBay.distinct("supportedServices", { dealership, isActive: true }),
+        Part.distinct("category"),
+        RepairOrder.distinct("operations.name", { dealership }),
+        Technician.distinct("skills", { dealership }),
+      ]);
+
+    const seen = new Map();
+    for (const value of [
+      ...bayServices,
+      ...partCategories,
+      ...operationNames,
+      ...existingSkills,
+    ]) {
+      if (typeof value !== "string") continue;
+      const skill = value.trim();
+      if (skill && !seen.has(skill.toLowerCase())) {
+        seen.set(skill.toLowerCase(), skill);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: [...seen.values()].sort((a, b) => a.localeCompare(b)),
     });
   } catch (error) {
     return res.status(500).json({
@@ -226,6 +324,44 @@ const startMyJob = async (req, res) => {
   throw error;
 }
 
+      // The job needs its bay free right now.
+      const serviceBay = await ServiceBay.findOne({
+        _id: schedule.serviceBay,
+        dealership: req.user.dealership,
+        isActive: true,
+      }).session(session);
+
+      if (!serviceBay) {
+        const error = new Error("The service bay for this job was not found");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      if (serviceBay.status === "Maintenance") {
+        const error = new Error(
+          `Bay ${serviceBay.bayNumber} is under maintenance`
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const bayInUse = await Schedule.exists({
+        serviceBay: serviceBay._id,
+        status: "In Progress",
+        _id: { $ne: schedule._id },
+      }).session(session);
+
+      if (bayInUse) {
+        const error = new Error(
+          `Bay ${serviceBay.bayNumber} is still in use by another job`
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      serviceBay.status = "Occupied";
+      await serviceBay.save({ session });
+
       const now = new Date();
 
       schedule.status = "In Progress";
@@ -242,6 +378,7 @@ const startMyJob = async (req, res) => {
         repairOrder,
         schedule,
         technician,
+        serviceBay,
       };
     });
 
@@ -283,7 +420,9 @@ const completeMyJob = async (req, res) => {
         _id: req.params.repairOrderId,
         assignedTechnician: technician._id,
         dealership: req.user.dealership,
-      }).session(session);
+      })
+        .populate("requiredParts.part", "name partNumber")
+        .session(session);
 
       if (!repairOrder) {
         const error = new Error(
@@ -316,6 +455,15 @@ const completeMyJob = async (req, res) => {
         throw error;
       }
 
+      // Use up the parts and release this job's reservations. This runs in
+      // the same transaction, so if stock is short nothing is saved and
+      // the job stays "In Progress".
+      const partsUsage = await consumePartsForRepairOrder(
+        repairOrder,
+        req.user.dealership,
+        session
+      );
+
       const now = new Date();
 
       schedule.status = "Completed";
@@ -337,10 +485,33 @@ const completeMyJob = async (req, res) => {
 
       await technician.save({ session });
 
+      // Free the bay, unless another job is still running in it.
+      // A bay set to Maintenance is left alone.
+      const serviceBay = await ServiceBay.findOne({
+        _id: schedule.serviceBay,
+        dealership: req.user.dealership,
+      }).session(session);
+
+      if (serviceBay && serviceBay.status === "Occupied") {
+        const otherJobsInBay = await Schedule.countDocuments({
+          serviceBay: serviceBay._id,
+          status: "In Progress",
+          _id: { $ne: schedule._id },
+        }).session(session);
+
+        if (otherJobsInBay === 0) {
+          serviceBay.status = "Available";
+          await serviceBay.save({ session });
+        }
+      }
+
       result = {
         repairOrder,
         schedule,
         technician,
+        serviceBay,
+        partsConsumed: partsUsage.consumed,
+        reservationsReleased: partsUsage.released,
       };
     });
 
@@ -362,6 +533,8 @@ const completeMyJob = async (req, res) => {
 module.exports = {
   createTechnician,
   getAllTechnicians,
+  updateTechnicianSkills,
+  getSkillOptions,
   getTechniciansByDealership,
   getMyTechnicianDashboard,
   startMyJob,
