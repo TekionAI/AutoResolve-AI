@@ -1,4 +1,3 @@
-
 name: AutoResolveAI CI/CD
 
 on:
@@ -21,6 +20,11 @@ jobs:
   validate-and-test:
     name: Build and Test Application
     runs-on: ubuntu-latest
+
+    # #14: one CI-only key, read by docker compose (both services)
+    # and by the curl tests below
+    env:
+      AI_SERVICE_KEY: ci-test-service-key-not-for-production
 
     steps:
       # 1. Checkout repository
@@ -106,12 +110,13 @@ jobs:
           curl --fail --retry 10 --retry-delay 5 \
             http://localhost:8080/health
 
-      # 17. Check AI sourcing endpoint
+      # 17. Check AI sourcing endpoint (with the service key)
       - name: Test AI Sourcing Endpoint
         run: |
           curl --fail --request POST \
             http://localhost:8000/api/v1/sourcing/rank \
             --header "Content-Type: application/json" \
+            --header "X-Service-Key: $AI_SERVICE_KEY" \
             --data '{
               "partUnitPrice": 2500,
               "requiredQuantity": 5,
@@ -128,6 +133,16 @@ jobs:
                 }
               ]
             }'
+
+      # 17a. #14: the AI service must refuse calls without the key
+      - name: Test AI Service Rejects Missing Key
+        run: |
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" \
+            --request POST http://localhost:8000/api/v1/sourcing/rank \
+            --header "Content-Type: application/json" \
+            --data '{"partUnitPrice": 100, "requiredQuantity": 1, "options": []}')
+          echo "Status without key: $status"
+          test "$status" = "401"
 
       # 17b. End-to-end smoke test on a real MongoDB replica set: repair
       # orders, receiving stock, cancelling, concurrent booking, job completion
