@@ -180,7 +180,7 @@ export default function Register() {
               ) : (
                 <>
                   Your account was created, but the verification email
-                  couldn't be sent. Use the button below to try again.
+                  couldn&apos;t be sent. Use the button below to try again.
                 </>
               )}
             </p>
@@ -189,7 +189,7 @@ export default function Register() {
               you can sign in.
             </p>
             <p className="mt-4 text-xs text-slate-500">
-              Can't find it? Check your spam folder, or{' '}
+              Can&apos;t find it? Check your spam folder, or{' '}
               <button
                 type="button"
                 onClick={handleResend}

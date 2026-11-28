@@ -128,7 +128,7 @@ export default function Login() {
         </form>
 
         <p className="mt-6 text-center text-sm text-slate-400">
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link
             to="/register"
             className="font-semibold text-[#00C3B4] hover:text-[#00A99D]"
