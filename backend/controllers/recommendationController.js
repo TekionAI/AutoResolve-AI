@@ -3,6 +3,7 @@ const RepairOrder = require("../models/RepairOrder");
 const Inventory = require("../models/Inventory");
 const Recommendation = require("../models/Recommendation");
 const { findSourceOptions } = require("../services/sourcingService");
+const { onOrderFor } = require("../services/stockAllocationService");
 
 const generateSourcingRecommendations = async (req, res) => {
   try {
@@ -49,10 +50,15 @@ const alreadyReservedQuantity = localStock
       )
   : 0;
 
+// Units already ordered / in transit for this job are not a shortage,
+// otherwise the AI would re-order parts that are on their way.
+const onOrderQuantity = await onOrderFor(repairOrder._id, part._id);
+
 const shortageQuantity = Math.max(
   0,
   requiredQuantity -
     alreadyReservedQuantity -
+    onOrderQuantity -
     localAvailableQuantity
 );
 

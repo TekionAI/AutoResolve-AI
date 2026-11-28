@@ -32,6 +32,13 @@ const serviceBaySchema = new mongoose.Schema(
       default: "Available",
     },
 
+    // Bumped inside every booking transaction. Two bookings that touch the
+    // same technician/bay then write the same document, so MongoDB aborts
+    // one with a write conflict and it retries, seeing the first booking.
+    bookingVersion: {
+      type: Number,
+      default: 0,
+    },
     isActive: {
       type: Boolean,
       default: true,

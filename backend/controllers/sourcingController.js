@@ -4,6 +4,10 @@ const Inventory = require("../models/Inventory");
 const Notification = require("../models/Notification");
 const User = require("../models/User");
 const { findSourceOptions } = require("../services/sourcingService");
+const {
+  heldFor,
+  onOrderFor,
+} = require("../services/stockAllocationService");
 
 const getSourcingOptions = async (req, res) => {
   try {
@@ -37,9 +41,17 @@ const getSourcingOptions = async (req, res) => {
           )
         : 0;
 
+      // Count what is already reserved for this job and what is on order
+      // for it, so parts on their way are not shown as a shortage.
+      const reservedForJob = heldFor(localStock, repairOrder._id);
+      const onOrderQuantity = await onOrderFor(repairOrder._id, partId);
+
       const shortageQuantity = Math.max(
         0,
-        requiredQuantity - localAvailableQuantity
+        requiredQuantity -
+          reservedForJob -
+          onOrderQuantity -
+          localAvailableQuantity
       );
 
       if (shortageQuantity === 0) {

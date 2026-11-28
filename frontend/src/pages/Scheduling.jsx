@@ -18,8 +18,7 @@ import { scheduleService } from '../services/scheduleService';
 import { recommendationService } from '../services/recommendationService';
 import { repairOrderService } from '../services/repairOrderService';
 import Loading from '../components/common/Loading';
-
-const DEALERSHIP_ID = '6af9e85fa9791b0ffed2cabf';
+import { useAuth } from '../context/AuthContext';
 
 const getArray = (response) => {
   const data = response?.data?.data ?? response?.data;
@@ -55,6 +54,11 @@ const getStatusStyle = (status) => {
 };
 
 export default function Scheduling() {
+  // Use the logged-in user's dealership. It can be a plain id or a
+  // populated object, so getId handles both.
+  const { user } = useAuth();
+  const dealershipId = getId(user?.dealership);
+
   const [schedules, setSchedules] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [repairOrders, setRepairOrders] = useState([]);
@@ -110,10 +114,17 @@ export default function Scheduling() {
   useAutoRefresh(loadData);
 
   const runOptimization = async () => {
+    if (!dealershipId) {
+      toast.error(
+        'Your account is not linked to a dealership. Please log in again.'
+      );
+      return;
+    }
+
     setOptimizing(true);
 
     try {
-      const response = await scheduleService.optimize(DEALERSHIP_ID);
+      const response = await scheduleService.optimize(dealershipId);
       const generated = getArray(response);
 
       setRecommendations((previous) => {
@@ -474,7 +485,7 @@ export default function Scheduling() {
 
         <button
           onClick={runOptimization}
-          disabled={optimizing}
+          disabled={optimizing || !dealershipId}
           className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-500 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50"
         >
           {optimizing ? (
