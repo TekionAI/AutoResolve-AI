@@ -1,4 +1,3 @@
-
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
 import DataTable from '../components/common/DataTable';
@@ -11,7 +10,9 @@ import {
   RefreshCw,
   X,
   Building2,
-  ShieldCheck
+  ShieldCheck,
+  Check,
+  Clock
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
@@ -42,6 +43,7 @@ export default function Users() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('All');
   const [form, setForm] = useState(initialForm);
+  const [actingOn, setActingOn] = useState(null);
 
   const loadData = async (refresh = false) => {
     try {
@@ -108,6 +110,41 @@ export default function Users() {
   const technicians = users.filter(
     user => user.role === 'Technician'
   ).length;
+
+  // #11: public sign-ups waiting for approval
+  const pendingUsers = users.filter(user => !user.isActive);
+
+  const handleApprove = async (user) => {
+    try {
+      setActingOn(user._id);
+      await api.patch(`/auth/users/${user._id}/approve`);
+      toast.success(`${user.name} approved.`);
+      await loadData(true);
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message ||
+        'Failed to approve user.'
+      );
+    } finally {
+      setActingOn(null);
+    }
+  };
+
+  const handleReject = async (user) => {
+    try {
+      setActingOn(user._id);
+      await api.delete(`/auth/users/${user._id}/reject`);
+      toast.success(`${user.name}'s sign-up rejected.`);
+      await loadData(true);
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message ||
+        'Failed to reject user.'
+      );
+    } finally {
+      setActingOn(null);
+    }
+  };
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -304,6 +341,59 @@ export default function Users() {
         </div>
 
       </div>
+
+      {/* PENDING APPROVALS (#11) */}
+      {pendingUsers.length > 0 && (
+        <div className="rounded-xl border border-amber-500/40 bg-dark-800 p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <Clock size={18} className="text-amber-400" />
+            <h2 className="font-semibold text-white">
+              Waiting for approval
+            </h2>
+            <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-300">
+              {pendingUsers.length}
+            </span>
+          </div>
+
+          <div className="divide-y divide-dark-700">
+            {pendingUsers.map(user => (
+              <div
+                key={user._id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div>
+                  <p className="font-medium text-white">{user.name}</p>
+                  <p className="text-xs text-slate-400">
+                    {user.email} · {user.role}
+                    {user.createdAt
+                      ? ` · signed up ${new Date(user.createdAt).toLocaleDateString('en-IN')}`
+                      : ''}
+                  </p>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleReject(user)}
+                    disabled={actingOn === user._id}
+                    className="flex items-center gap-1 rounded-lg border border-dark-600 px-3 py-1.5 text-sm text-slate-300 hover:bg-dark-700 disabled:opacity-50"
+                  >
+                    <X size={15} />
+                    Reject
+                  </button>
+                  <button
+                    onClick={() => handleApprove(user)}
+                    disabled={actingOn === user._id}
+                    className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    <Check size={15} />
+                    Approve
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* SEARCH AND FILTER */}
       <div className="flex flex-wrap gap-3">
