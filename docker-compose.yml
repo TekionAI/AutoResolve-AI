@@ -4,13 +4,26 @@ services:
   mongo:
     image: mongo:7.0
     container_name: autoresolve-mongo
+    # MongoDB only allows transactions on a replica set, so run a
+    # single-node replica set named rs0 (standalone mode breaks RO creation).
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     environment:
       MONGO_INITDB_DATABASE: autoresolve_test
+    ports:
+      - "27017:27017"
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      # First run: initiates the replica set. Healthy only once this node is
+      # PRIMARY, so the backend never starts before transactions work.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }; quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
 
   # Python AI service
   ai-service:
@@ -41,7 +54,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5000
-      MONGODB_URI: mongodb://mongo:27017/autoresolve_test
+      MONGODB_URI: mongodb://mongo:27017/autoresolve_test?directConnection=true
       JWT_SECRET: ci-test-secret-not-for-production
       AI_SERVICE_URL: http://ai-service:8000
     ports:
