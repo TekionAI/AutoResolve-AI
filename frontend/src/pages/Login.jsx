@@ -1,6 +1,5 @@
-
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   BrainCircuit,
@@ -127,6 +126,16 @@ export default function Login() {
           </button>
 
         </form>
+
+        <p className="mt-6 text-center text-sm text-slate-400">
+          Don&apos;t have an account?{' '}
+          <Link
+            to="/register"
+            className="font-semibold text-[#00C3B4] hover:text-[#00A99D]"
+          >
+            Sign up
+          </Link>
+        </p>
 
         <div className="mt-8 pt-5 border-t border-white/10 text-center">
           <p className="text-xs text-slate-500">

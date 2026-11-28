@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
@@ -43,6 +42,27 @@ const userSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true,
+    },
+
+    // Email verification for public sign-ups.
+    // Defaults to true so existing users and manager-created users keep
+    // working; public registration sets it to false explicitly.
+    emailVerified: {
+      type: Boolean,
+      default: true,
+    },
+
+    // SHA-256 hash of the token emailed to the user (never the raw token)
+    emailVerificationToken: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    emailVerificationExpires: {
+      type: Date,
+      default: null,
+      select: false,
     },
   },
   { timestamps: true }

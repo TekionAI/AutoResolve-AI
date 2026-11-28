@@ -4,6 +4,20 @@ const User = require("../models/User");
 const mongoose = require("mongoose");
 const Dealership = require("../models/Dealership");
 const Technician = require("../models/Technician");
+const crypto = require("crypto");
+const { sendVerificationEmail } = require("../services/emailService");
+
+const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+// Raw token goes in the email; only its hash is stored
+const createVerificationToken = () => {
+  const token = crypto.randomBytes(32).toString("hex");
+  const hash = crypto.createHash("sha256").update(token).digest("hex");
+  return { token, hash, expires: new Date(Date.now() + VERIFICATION_TTL_MS) };
+};
+
+const hashToken = (token) =>
+  crypto.createHash("sha256").update(String(token)).digest("hex");
 
 const createUserWithLinkedTechnician = async ({
   name,
@@ -12,6 +26,9 @@ const createUserWithLinkedTechnician = async ({
   role,
   dealership,
   isActive = true,
+  emailVerified = true,
+  emailVerificationToken = null,
+  emailVerificationExpires = null,
 }) => {
   let technicianRecord = null;
 
@@ -37,6 +54,9 @@ const createUserWithLinkedTechnician = async ({
       dealership,
       technician: technicianRecord?._id || null,
       isActive,
+      emailVerified,
+      emailVerificationToken,
+      emailVerificationExpires,
     });
 
     return user;
@@ -113,6 +133,7 @@ const register = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+    const verification = createVerificationToken();
 
     const user = await createUserWithLinkedTechnician({
       name: name.trim(),
@@ -122,13 +143,34 @@ const register = async (req, res) => {
       dealership,
       // #11: public sign-ups wait for a manager to approve them
       isActive: false,
+      // and must confirm their email address first
+      emailVerified: false,
+      emailVerificationToken: verification.hash,
+      emailVerificationExpires: verification.expires,
     });
+
+    let emailSent = false;
+    try {
+      const result = await sendVerificationEmail({
+        email: user.email,
+        name: user.name,
+        token: verification.token,
+      });
+      // "skipped" means no BREVO_API_KEY was loaded: nothing left the server
+      emailSent = result.sent === true;
+    } catch (emailError) {
+      // The account exists; the user can ask for a new link later
+      emailSent = false;
+      console.error("Verification email failed:", emailError.message);
+    }
 
     return res.status(201).json({
       success: true,
       pendingApproval: true,
-      message:
-        "Registration received. A manager must approve your account before you can sign in.",
+      emailSent,
+      message: emailSent
+        ? "Account created. Check your inbox to verify your email; a manager will then approve your account."
+        : "Account created, but we couldn't send the verification email. Use 'Resend link' to try again.",
       data: {
         id: user._id,
         name: user.name,
@@ -185,8 +227,17 @@ const login = async (req, res) => {
       });
     }
 
-    // #11: checked only after the password matches, so this message
-    // never tells a stranger which emails are registered
+    // #11: checked only after the password matches, so these messages
+    // never tell a stranger which emails are registered
+    if (!user.emailVerified) {
+      return res.status(403).json({
+        success: false,
+        needsEmailVerification: true,
+        message:
+          "Please verify your email first. Check your inbox for the link.",
+      });
+    }
+
     if (!user.isActive) {
       return res.status(403).json({
         success: false,
@@ -373,6 +424,117 @@ const createManagedUser = async (req, res) => {
   }
 };
 
+// PUBLIC: ACTIVE DEALERSHIPS FOR THE SIGN-UP FORM
+// Returns only what the dropdown needs: no addresses, contacts or settings
+const getPublicDealerships = async (req, res) => {
+  try {
+    const dealerships = await Dealership.find({ isActive: true })
+      .select("name dealershipCode")
+      .sort({ name: 1 });
+
+    return res.status(200).json({
+      success: true,
+      count: dealerships.length,
+      data: dealerships,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load dealerships.",
+    });
+  }
+};
+
+// PUBLIC: CONFIRM AN EMAIL ADDRESS FROM THE LINK
+const verifyEmail = async (req, res) => {
+  try {
+    const { token } = req.body;
+
+    if (!token || typeof token !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Verification link is invalid.",
+      });
+    }
+
+    const user = await User.findOne({
+      emailVerificationToken: hashToken(token),
+      emailVerificationExpires: { $gt: new Date() },
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This link is invalid or has expired. Request a new one below.",
+      });
+    }
+
+    user.emailVerified = true;
+    user.emailVerificationToken = null;
+    user.emailVerificationExpires = null;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: user.isActive
+        ? "Email verified. You can sign in now."
+        : "Email verified. Your manager will approve your account soon.",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Unable to verify email. Please try again.",
+    });
+  }
+};
+
+// PUBLIC: SEND A NEW VERIFICATION LINK
+// Always answers the same way, so it can't be used to find registered emails
+const resendVerification = async (req, res) => {
+  const genericReply = {
+    success: true,
+    message:
+      "If that email has an unverified account, a new link is on its way.",
+  };
+
+  try {
+    const { email } = req.body;
+
+    if (!email || typeof email !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Email is required.",
+      });
+    }
+
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
+
+    if (!user || user.emailVerified) {
+      return res.status(200).json(genericReply);
+    }
+
+    const verification = createVerificationToken();
+    user.emailVerificationToken = verification.hash;
+    user.emailVerificationExpires = verification.expires;
+    await user.save();
+
+    try {
+      await sendVerificationEmail({
+        email: user.email,
+        name: user.name,
+        token: verification.token,
+      });
+    } catch (emailError) {
+      console.error("Verification email failed:", emailError.message);
+    }
+
+    return res.status(200).json(genericReply);
+  } catch (error) {
+    return res.status(200).json(genericReply);
+  }
+};
+
 // #11 helper: find a user in the manager's own dealership
 const findUserInOwnDealership = async (req, res) => {
   const { id } = req.params;
@@ -411,6 +573,13 @@ const approveUser = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "This user is already active.",
+      });
+    }
+
+    if (!user.emailVerified) {
+      return res.status(400).json({
+        success: false,
+        message: "This user hasn't verified their email yet.",
       });
     }
 
@@ -472,4 +641,7 @@ module.exports = {
   createManagedUser,
   approveUser,
   rejectUser,
+  getPublicDealerships,
+  verifyEmail,
+  resendVerification,
 };
