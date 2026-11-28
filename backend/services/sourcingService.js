@@ -1,4 +1,3 @@
-
 const axios = require("axios");
 const Inventory = require("../models/Inventory");
 const VendorInventory = require("../models/VendorInventory");
@@ -156,6 +155,10 @@ const findSourceOptions = async (
       },
       {
         timeout: 5000,
+        // #14: the AI service rejects calls without this shared secret
+        headers: process.env.AI_SERVICE_KEY
+          ? { "X-Service-Key": process.env.AI_SERVICE_KEY }
+          : {},
       }
     );
 
@@ -195,6 +198,12 @@ const findSourceOptions = async (
       "AI service unavailable. Using JavaScript scoring fallback:",
       error.message
     );
+
+    if (error.response?.status === 401) {
+      console.warn(
+        "AI service rejected the service key: check AI_SERVICE_KEY matches in backend and ai-service."
+      );
+    }
 
     rankedOptions = calculateJavaScriptScores(
       options,

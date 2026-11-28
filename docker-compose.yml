@@ -1,4 +1,3 @@
-
 services:
   # Temporary database for CI testing
   mongo:
@@ -33,6 +32,8 @@ services:
     container_name: autoresolve-ai
     environment:
       PORT: 8000
+      # #14: must match the backend's AI_SERVICE_KEY
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:-ci-test-service-key-not-for-production}
     ports:
       - "8000:8000"
     healthcheck:
@@ -57,6 +58,10 @@ services:
       MONGODB_URI: mongodb://mongo:27017/autoresolve_test?directConnection=true
       JWT_SECRET: ci-test-secret-not-for-production
       AI_SERVICE_URL: http://ai-service:8000
+      # #14: must match the ai-service's AI_SERVICE_KEY
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:-ci-test-service-key-not-for-production}
+      # #13: the Docker frontend runs on port 8080, so CORS must allow it
+      FRONTEND_URL: http://localhost:8080
     ports:
       - "5000:5000"
     depends_on:
