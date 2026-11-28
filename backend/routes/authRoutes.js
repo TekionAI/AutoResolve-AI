@@ -7,6 +7,9 @@ const {
   createManagedUser,
   approveUser,
   rejectUser,
+  getPublicDealerships,
+  verifyEmail,
+  resendVerification,
 } = require("../controllers/authController");
 
 const protect = require("../middleware/authMiddleware");
@@ -17,6 +20,9 @@ const router = express.Router();
 // Public authentication
 router.post("/register", register);
 router.post("/login", login);
+router.get("/dealerships", getPublicDealerships); // sign-up dropdown
+router.post("/verify-email", verifyEmail);
+router.post("/resend-verification", resendVerification);
 
 // Manager-only user management
 router.get("/users", protect, authorize("Manager"), getUsers);
