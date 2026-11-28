@@ -1,8 +1,6 @@
-
-
 const express = require("express");
 const cors = require("cors");
-
+const helmet = require("helmet");
 
 require("dotenv").config();
 
@@ -25,7 +23,36 @@ const notificationRoutes = require("./routes/notificationRoutes");
 
 const app = express();
 
-app.use(cors());
+// #13: Render (and Docker setups with a proxy) sit in front of the app.
+// Trust the first proxy so rate limits see each visitor's real IP.
+app.set("trust proxy", 1);
+
+// #13: standard security headers
+app.use(helmet());
+
+// #13: only our own frontends may call the API from a browser.
+// Set FRONTEND_URL on Render; add extra origins comma-separated in CORS_ORIGINS.
+const allowedOrigins = [
+  process.env.FRONTEND_URL,
+  ...(process.env.CORS_ORIGINS || "").split(","),
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+]
+  .map((origin) => (origin || "").trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // No Origin header: curl, health checks, CI, server-to-server calls
+      if (!origin) return callback(null, true);
+      // Unknown site: no CORS headers, so the browser blocks the response
+      return callback(null, allowedOrigins.includes(origin));
+    },
+    credentials: true,
+  })
+);
+
 app.use(express.json());
 app.use("/api/dealerships", dealershipRoutes);
 app.use("/api/parts", partsRoutes);
@@ -65,6 +92,7 @@ const startServer = async () => {
 
   app.listen(PORT, () => {
     console.log(`AutoResolve AI Backend running on port ${PORT}`);
+    console.log(`CORS allowed origins: ${allowedOrigins.join(", ")}`);
   });
 };
 
