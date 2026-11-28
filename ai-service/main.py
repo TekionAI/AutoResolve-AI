@@ -1,12 +1,52 @@
+import logging
+import os
+import secrets
+from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
-from typing import List
+
+logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(
     title="AutoResolveAI Decision Engine",
     description="AI-powered parts sourcing and service scheduling",
     version="1.0.0"
+)
+
+
+# ---------------------------------------------------------------------------
+# #14: shared-secret protection
+# The backend sends the secret in the X-Service-Key header. Every route on
+# the /api/v1 router requires it; the health check at "/" stays open so
+# CI and Render can still check the service.
+# ---------------------------------------------------------------------------
+SERVICE_KEY = os.getenv("AI_SERVICE_KEY", "").strip()
+
+if not SERVICE_KEY:
+    logger.warning(
+        "AI_SERVICE_KEY is not set: /api/v1 routes are OPEN. "
+        "Set it in production."
+    )
+
+
+def verify_service_key(x_service_key: Optional[str] = Header(default=None)):
+    if not SERVICE_KEY:
+        return  # local development without a key
+
+    if not x_service_key or not secrets.compare_digest(
+        x_service_key, SERVICE_KEY
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid service key"
+        )
+
+
+# Every route added to this router is protected, including future agent routes
+api = APIRouter(
+    prefix="/api/v1",
+    dependencies=[Depends(verify_service_key)]
 )
 
 
@@ -36,7 +76,7 @@ class SourcingRequest(BaseModel):
     options: List[SourceOption]
 
 
-@app.post("/api/v1/sourcing/rank")
+@api.post("/sourcing/rank")
 def rank_sourcing_options(request: SourcingRequest):
     try:
         ranked_options = []
@@ -141,3 +181,7 @@ def rank_sourcing_options(request: SourcingRequest):
             status_code=500,
             detail=str(error)
         )
+
+
+# Register protected routes (keep this after all @api routes)
+app.include_router(api)
