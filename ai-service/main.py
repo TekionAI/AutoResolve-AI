@@ -176,10 +176,12 @@ def rank_sourcing_options(request: SourcingRequest):
             "combinedPlan": combined_plan
         }
 
-    except Exception as error:
+    except Exception:
+        # #15: log the real error here; never send it to the caller
+        logger.exception("Sourcing rank failed")
         raise HTTPException(
             status_code=500,
-            detail=str(error)
+            detail="Internal error while ranking sourcing options"
         )
 
 
