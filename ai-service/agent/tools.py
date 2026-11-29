@@ -12,6 +12,8 @@ from typing import Dict, List, Optional
 from .db import to_object_id
 
 SISTER_RELIABILITY = 90  # same figure the backend's sourcing service uses
+# #27: a source needs this many finished deliveries before its fill rate counts
+MIN_FILL_HISTORY = 3
 ACTIVE_BOOKING_STATUSES = ["Scheduled", "In Progress", "Delayed"]
 
 
@@ -190,7 +192,10 @@ class AgentTools:
             return []
 
         alternates = []
-        for ref in self.db.partcrossreferences.find({"part": to_object_id(part_id)}):
+        for ref in self.db.partcrossreferences.find({
+            "part": to_object_id(part_id),
+            "isActive": {"$ne": False},
+        }):
             alt = self.db.parts.find_one({"_id": ref.get("alternatePart"), "isActive": {"$ne": False}})
             if not alt:
                 continue
@@ -208,6 +213,37 @@ class AgentTools:
                 "localAvailable": max(0, int(inv.get("quantity", 0)) - int(inv.get("reservedQuantity", 0))),
             })
         return alternates
+
+    # ---------------------------------------------------------- fill history
+    def get_fill_rates(self) -> Dict[str, dict]:
+        """#27: share of ordered units each source actually delivered in good
+        condition, from finished IncomingStock orders. Keyed like options:
+        "Vendor:<id>" / "Sister Dealership:<id>"."""
+        pipeline = [
+            {"$match": {"status": {"$in": ["Received", "Partially Received"]}}},
+            {"$group": {
+                "_id": {
+                    "type": "$sourceType",
+                    "dealership": "$sourceDealership",
+                    "vendor": "$vendor",
+                },
+                "ordered": {"$sum": "$orderedQuantity"},
+                "received": {"$sum": "$receivedQuantity"},
+                "damaged": {"$sum": "$damagedQuantity"},
+                "orders": {"$sum": 1},
+            }},
+        ]
+        rates = {}
+        for row in self.db.incomingstocks.aggregate(pipeline):
+            key_id = row["_id"].get("vendor") if row["_id"].get("type") == "Vendor" else row["_id"].get("dealership")
+            if not key_id or not row["ordered"]:
+                continue
+            good = max(0, row["received"] - row["damaged"])
+            rates[f"{row['_id']['type']}:{key_id}"] = {
+                "rate": round(min(1.0, good / row["ordered"]), 2),
+                "orders": int(row["orders"]),
+            }
+        return rates
 
     # ------------------------------------------------------------- schedule
     def load_schedule_data(self, dealership_id: str, from_utc: datetime) -> dict:

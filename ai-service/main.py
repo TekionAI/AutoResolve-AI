@@ -196,6 +196,16 @@ def rank_sourcing_options(request: SourcingRequest):
 # ---------------------------------------------------------------------------
 # #22: LangGraph agent. Read-only: proposes a plan, the backend applies it.
 # ---------------------------------------------------------------------------
+class ShortageOverride(BaseModel):
+    """#24: the backend's own shortage count, which also subtracts parts
+    already on order (IncomingStock) that the agent can't see."""
+    partId: str
+    shortfall: int = Field(ge=0)
+    localAvailable: int = Field(default=0, ge=0)
+    reservedForThisRO: int = Field(default=0, ge=0)
+    onOrder: int = Field(default=0, ge=0)
+
+
 class AgentRequest(BaseModel):
     # Database id or RO number (e.g. "RO-DEMO-1009")
     repairOrderId: str = Field(min_length=3, max_length=64)
@@ -203,6 +213,7 @@ class AgentRequest(BaseModel):
     trigger: Literal[
         "ro_created_short", "part_added_mid_job", "eta_slip", "manual"
     ] = "manual"
+    shortages: Optional[List[ShortageOverride]] = None
 
 
 @api.post("/agent/resolve")

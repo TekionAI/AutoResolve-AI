@@ -60,6 +60,13 @@ Rules:
 - Prefer getting the car finished soon: a warranty-safe alternate on the shelf beats a
   delivery that takes more than a day. Never pick an alternate that is not warranty-safe
   unless nothing else exists, and say so plainly.
+- Every hour the car waits costs the workshop idle bay time (labourRatePerHour in the
+  input). Weigh a faster, dearer source against that: pay for speed only when the
+  bay time saved is worth more than the extra parts cost.
+- availableQuantity already allows for each source's delivery record (fillRate =
+  share of ordered units it really delivered); never order more than that. Mention
+  a source with a fillRate below 0.8 as a risk.
+- Only quote figures that appear in the input.
 - Balance speed, price and reliability; explain the trade-off in plain words.
 - The explanation is for a service advisor: concrete numbers, no jargon, 3-5 sentences.
 - customerMessage: a short, friendly SMS (under 300 characters) telling the customer
@@ -125,8 +132,9 @@ def _model():
     raise RuntimeError("No LLM key configured")
 
 
-def _context_for_model(ro: dict, shortages: List[dict]) -> str:
+def _context_for_model(ro: dict, shortages: List[dict], labour_rate: float) -> str:
     payload = {
+        "labourRatePerHour": labour_rate,
         "repairOrder": {
             "roNumber": ro["roNumber"],
             "priority": ro["priority"],
@@ -148,6 +156,8 @@ def _context_for_model(ro: dict, shortages: List[dict]) -> str:
                         "type": o["sourceType"],
                         "location": o.get("location"),
                         "availableQuantity": o["availableQuantity"],
+                        "listedQuantity": o.get("listedQuantity", o["availableQuantity"]),
+                        "fillRate": o.get("fillRate"),
                         "unitPrice": o["unitPrice"],
                         "deliveryHours": o["etaHours"],
                         "reliability": o["reliabilityScore"],
@@ -163,12 +173,12 @@ def _context_for_model(ro: dict, shortages: List[dict]) -> str:
     return json.dumps(payload, default=str)
 
 
-def llm_decide(ro: dict, shortages: List[dict]) -> dict:
+def llm_decide(ro: dict, shortages: List[dict], labour_rate: float = 1500) -> dict:
     """Returns the decision as a plain dict. Raises on any failure."""
     model = _model().with_structured_output(LLMDecision)
     result = model.invoke([
         ("system", SYSTEM_PROMPT),
-        ("human", _context_for_model(ro, shortages)),
+        ("human", _context_for_model(ro, shortages, labour_rate)),
     ])
     if isinstance(result, dict):
         result = LLMDecision(**result)

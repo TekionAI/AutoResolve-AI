@@ -2,6 +2,62 @@ const Inventory = require("../models/Inventory");
 const Recommendation = require("../models/Recommendation");
 const { findSourceOptions } = require("./sourcingService");
 const { onOrderFor } = require("./stockAllocationService");
+const {
+  agentEnabled,
+  generateAgentRecommendations,
+} = require("./agentService");
+
+// Units of one RO part line still uncovered: required - already held for this
+// RO - already on order / in transit - free on our shelf. Shared by the
+// formula path and the agent path (#24) so both count the same way.
+const computeShortage = async (repairOrder, item, ignoreIncomingStockIds = []) => {
+  const part = item.part;
+  const requiredQuantity = item.requiredQuantity;
+
+  const localStock = await Inventory.findOne({
+    dealership: repairOrder.dealership,
+    part: part._id,
+  });
+
+  const localAvailableQuantity = localStock
+    ? Math.max(0, localStock.quantity - localStock.reservedQuantity)
+    : 0;
+
+  const alreadyReservedQuantity = localStock
+    ? localStock.reservations
+        .filter(
+          (reservation) =>
+            reservation.repairOrder.toString() === repairOrder._id.toString()
+        )
+        .reduce((total, reservation) => total + reservation.quantity, 0)
+    : 0;
+
+  // Units already ordered / in transit for this job are not a shortage,
+  // otherwise the AI would re-order parts that are on their way.
+  const onOrderQuantity = await onOrderFor(
+    repairOrder._id,
+    part._id,
+    null,
+    ignoreIncomingStockIds
+  );
+
+  const shortageQuantity = Math.max(
+    0,
+    requiredQuantity -
+      alreadyReservedQuantity -
+      onOrderQuantity -
+      localAvailableQuantity
+  );
+
+  return {
+    part,
+    requiredQuantity,
+    localAvailableQuantity,
+    alreadyReservedQuantity,
+    onOrderQuantity,
+    shortageQuantity,
+  };
+};
 
 // Builds (or refreshes) one Pending "Parts Sourcing" recommendation per
 // short part of a repair order. Used by the Generate button
@@ -11,55 +67,35 @@ const { onOrderFor } = require("./stockAllocationService");
 // a delayed delivery, so the plan looks for a faster alternative).
 const generateRecommendationsForRepairOrder = async (
   repairOrder,
-  { ignoreIncomingStockIds = [] } = {}
+  { ignoreIncomingStockIds = [], trigger = null } = {}
 ) => {
+  // #24: with AGENT_ENABLED=true the LangGraph agent builds the plan. If it
+  // is off, down or slow, the formula below runs instead, so the demo never
+  // depends on the agent.
+  if (agentEnabled()) {
+    try {
+      return await generateAgentRecommendations(repairOrder, {
+        trigger:
+          trigger ||
+          (ignoreIncomingStockIds.length > 0 ? "eta_slip" : "manual"),
+        shortageFor: (item) =>
+          computeShortage(repairOrder, item, ignoreIncomingStockIds),
+      });
+    } catch (error) {
+      console.warn(
+        `Agent unavailable for ${repairOrder.roNumber}, using the formula: ${error.message}`
+      );
+    }
+  }
+
   const generatedRecommendations = [];
 
   for (const item of repairOrder.requiredParts) {
     const part = item.part;
-    const requiredQuantity = item.requiredQuantity;
-
-    const localStock = await Inventory.findOne({
-      dealership: repairOrder.dealership,
-      part: part._id,
-    });
-
-    const localAvailableQuantity = localStock
-? Math.max(
-    0,
-    localStock.quantity - localStock.reservedQuantity
-  )
-: 0;
-
-const alreadyReservedQuantity = localStock
-? localStock.reservations
-    .filter(
-      (reservation) =>
-        reservation.repairOrder.toString() ===
-        repairOrder._id.toString()
-    )
-    .reduce(
-      (total, reservation) => total + reservation.quantity,
-      0
-    )
-: 0;
-
-// Units already ordered / in transit for this job are not a shortage,
-// otherwise the AI would re-order parts that are on their way.
-const onOrderQuantity = await onOrderFor(
-  repairOrder._id,
-  part._id,
-  null,
-  ignoreIncomingStockIds
-);
-
-const shortageQuantity = Math.max(
-0,
-requiredQuantity -
-  alreadyReservedQuantity -
-  onOrderQuantity -
-  localAvailableQuantity
-);
+    const {
+      localAvailableQuantity,
+      shortageQuantity,
+    } = await computeShortage(repairOrder, item, ignoreIncomingStockIds);
 
     if (shortageQuantity === 0) {
       continue;
@@ -201,6 +237,11 @@ requiredQuantity -
       explanation,
       estimatedCostSaved,
       status: "Pending",
+      // #24: clear agent fields if an earlier agent plan is being replaced
+      generatedBy: "formula",
+      agent: { trace: [] },
+      customerMessage: {},
+      alternatePart: {},
     };
 
     const recommendation = await Recommendation.findOneAndUpdate(
@@ -217,7 +258,7 @@ requiredQuantity -
         },
       },
       {
-        new: true,
+        returnDocument: "after",
         upsert: true,
         runValidators: true,
         setDefaultsOnInsert: true,
@@ -230,4 +271,4 @@ requiredQuantity -
   return generatedRecommendations;
 };
 
-module.exports = { generateRecommendationsForRepairOrder };
+module.exports = { generateRecommendationsForRepairOrder, computeShortage };

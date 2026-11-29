@@ -29,3 +29,7 @@ ai-service/__pycache__/
 .venv/
 
 .venv/
+
+# Python caches anywhere (ai-service/agent/__pycache__ was committed by mistake)
+__pycache__/
+*.pyc

@@ -14,6 +14,7 @@ const {
   onOrderFor,
   requiredQuantityFor,
 } = require("../services/stockAllocationService");
+const { applyAlternatePart } = require("../services/alternatePartService");
 
 const applyRecommendation = async (req, res) => {
   const session = await mongoose.startSession();
@@ -42,6 +43,19 @@ const applyRecommendation = async (req, res) => {
 
       if (!repairOrder) {
         throw new Error("Repair order not found or access denied");
+      }
+
+      // #24: "use the alternate part on our shelf" plans swap the part
+      // instead of ordering stock (logic in services/alternatePartService)
+      if (recommendation.alternatePart?.part) {
+        const outcome = await applyAlternatePart({
+          recommendation,
+          repairOrder,
+          session,
+        });
+        result = outcome.result;
+        responseMessage = outcome.message;
+        return;
       }
 
       const partId = recommendation.shortageDetails.part;
