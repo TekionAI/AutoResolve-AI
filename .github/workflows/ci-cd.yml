@@ -160,6 +160,11 @@ jobs:
       # orders, receiving stock, cancelling, concurrent booking, job completion
       - name: Smoke Test (Parts, Receiving, Scheduling)
         run: docker compose exec -T backend node scripts/ci-smoke-test.js
+            # 17c. Seed the demo data twice (a re-run must reset cleanly)
+      - name: Seed Demo Data
+        run: |
+          docker compose exec -T backend node scripts/seed.js
+          docker compose exec -T backend node scripts/seed.js
 
       # 18. Display container status
       - name: Container Status
