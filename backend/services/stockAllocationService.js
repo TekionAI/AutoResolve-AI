@@ -74,11 +74,19 @@ const allocateToRepairOrders = (inventory, repairOrders, preferIds = []) => {
 };
 
 // Units of a part already ordered/in transit for a repair order.
-const onOrderFor = async (repairOrderId, partId, session = null) => {
+// excludeIncomingIds: deliveries to leave out, e.g. one the supplier just
+// delayed, so an alternative can be planned for its units (task #21).
+const onOrderFor = async (
+  repairOrderId,
+  partId,
+  session = null,
+  excludeIncomingIds = []
+) => {
   const open = await IncomingStock.find({
     repairOrder: repairOrderId,
     part: partId,
     status: { $in: OPEN_STATUSES },
+    ...(excludeIncomingIds.length ? { _id: { $nin: excludeIncomingIds } } : {}),
   })
     .select("orderedQuantity receivedQuantity damagedQuantity")
     .session(session);
