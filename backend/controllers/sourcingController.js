@@ -1,8 +1,6 @@
 
 const RepairOrder = require("../models/RepairOrder");
 const Inventory = require("../models/Inventory");
-const Notification = require("../models/Notification");
-const User = require("../models/User");
 const { findSourceOptions } = require("../services/sourcingService");
 const {
   heldFor,
@@ -83,48 +81,9 @@ const getSourcingOptions = async (req, res) => {
       });
     }
 
-    // Create notifications when a parts shortage is detected
-    const shortages = results.filter(
-      (item) => item.shortageQuantity > 0
-    );
-
-    if (shortages.length > 0) {
-      try {
-        const recipients = await User.find({
-          dealership: repairOrder.dealership,
-          role: { $in: ["Manager", "Service Advisor"] },
-          isActive: true,
-        }).select("_id");
-
-        for (const recipient of recipients) {
-          const existingNotification = await Notification.findOne({
-            recipient: recipient._id,
-            type: "PARTS_SHORTAGE",
-            "relatedEntity.entityType": "RepairOrder",
-            "relatedEntity.entityId": repairOrder._id,
-          });
-
-          if (!existingNotification) {
-            await Notification.create({
-              recipient: recipient._id,
-              dealership: repairOrder.dealership,
-              type: "PARTS_SHORTAGE",
-              title: "Parts Shortage Detected",
-              message: `A parts shortage has been detected for repair order ${repairOrder.roNumber}. ${shortages.length} required part(s) have insufficient local stock.`,
-              relatedEntity: {
-                entityType: "RepairOrder",
-                entityId: repairOrder._id,
-              },
-            });
-          }
-        }
-      } catch (notificationError) {
-        console.error(
-          "Parts shortage notification error:",
-          notificationError.message
-        );
-      }
-    }
+    // This is a read-only view: it never creates notifications. The
+    // parts-shortage alert is raised once, when the repair order is created
+    // (and later by the stall watcher), so refreshing this page cannot spam.
 
     res.status(200).json({
       success: true,
