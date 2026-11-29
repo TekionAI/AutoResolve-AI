@@ -179,3 +179,45 @@ test("demo day: a Sunday moves to Monday; a bad date is refused", () => {
   );
   assert.throws(() => resolveDemoDay("not-a-date"), /Invalid --date/);
 });
+
+test("demo stores have map positions, so transfer times are realistic", () => {
+  const { estimateTransferHours } = require("../services/sisterStoreService");
+  const byCode = Object.fromEntries(data.dealerships.map((d) => [d.dealershipCode, d]));
+  const central = byCode["DEMO-PNQ-C"].location;
+
+  for (const d of data.dealerships) {
+    assert.ok(Number.isFinite(d.location.coordinates?.lat), `${d.name} has no coordinates`);
+  }
+  assert.equal(estimateTransferHours(byCode["DEMO-PNQ-E"].location, central), 1.5);
+  assert.equal(estimateTransferHours(byCode["DEMO-BOM-W"].location, central), 4);
+});
+
+test("a re-run reuses the demo stores' and logins' ids (people stay logged in)", () => {
+  const keepIds = {
+    dealerships: new Map(data.dealerships.map((d) => [d.dealershipCode, d._id])),
+    users: new Map(data.users.map((u) => [u.email, u._id])),
+  };
+  const again = buildDemoData({ day, keepIds });
+
+  assert.deepEqual(
+    again.dealerships.map((d) => String(d._id)),
+    data.dealerships.map((d) => String(d._id))
+  );
+  assert.deepEqual(again.users.map((u) => String(u._id)), data.users.map((u) => String(u._id)));
+  // Everything else is rebuilt with new ids.
+  assert.notEqual(String(again.repairOrders[0]._id), String(data.repairOrders[0]._id));
+});
+
+test("the Simulate stall walk-in is always short: no free pads or discs", () => {
+  const central = data.dealerships.find((d) => d.dealershipCode === "DEMO-PNQ-C")._id;
+  const partId = (number) => data.parts.find((p) => p.partNumber === number)._id;
+  const free = (number) => {
+    const stock = data.inventory.find(
+      (inv) => String(inv.dealership) === String(central) && String(inv.part) === String(partId(number))
+    );
+    return stock.quantity - stock.reservedQuantity;
+  };
+
+  assert.equal(free("DEMO-BRK-PAD"), 0);
+  assert.equal(free("DEMO-BRK-DSC"), 0);
+});
