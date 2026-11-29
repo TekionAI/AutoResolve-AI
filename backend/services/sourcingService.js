@@ -229,4 +229,9 @@ const findSourceOptions = async (
   };
 };
 
-module.exports = { findSourceOptions };
+module.exports = {
+  findSourceOptions,
+  // Exported for unit tests (tests/sourcingScoring.test.js).
+  calculateJavaScriptScores,
+  buildCombinedPlan,
+};
