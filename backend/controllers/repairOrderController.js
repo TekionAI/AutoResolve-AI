@@ -14,6 +14,55 @@ const {
 require("../models/Technician");
 require("../models/ServiceBay");
 
+// Removes keys whose value is undefined, so Mongoose applies its defaults.
+const withoutUndefined = (object) =>
+  Object.fromEntries(
+    Object.entries(object).filter(([, value]) => value !== undefined)
+  );
+
+// Builds a new repair order from only the fields a client may set.
+// Status, blocking, technician, bay, schedule and dealership are decided by
+// the system (stock check, scheduling, the logged-in user), never the client.
+// Other fields are ignored rather than rejected, because the form also sends
+// display-only values such as status.
+const pickNewRepairOrderInput = (body = {}) =>
+  withoutUndefined({
+    roNumber: body.roNumber,
+    customer:
+      body.customer && typeof body.customer === "object"
+        ? withoutUndefined({
+            name: body.customer.name,
+            phone: body.customer.phone,
+          })
+        : undefined,
+    vehicle:
+      body.vehicle && typeof body.vehicle === "object"
+        ? withoutUndefined({
+            make: body.vehicle.make,
+            model: body.vehicle.model,
+            registrationNumber: body.vehicle.registrationNumber,
+            mileage: body.vehicle.mileage,
+          })
+        : undefined,
+    operations: Array.isArray(body.operations)
+      ? body.operations.map((operation) =>
+          withoutUndefined({
+            name: operation?.name,
+            estimatedDuration: operation?.estimatedDuration,
+          })
+        )
+      : undefined,
+    requiredParts: Array.isArray(body.requiredParts)
+      ? body.requiredParts.map((item) =>
+          withoutUndefined({
+            part: item?.part,
+            requiredQuantity: item?.requiredQuantity,
+          })
+        )
+      : undefined,
+    priority: body.priority,
+  });
+
 const createRepairOrder = async (req, res) => {
   const session = await mongoose.startSession();
 
@@ -21,7 +70,7 @@ const createRepairOrder = async (req, res) => {
     let createdRepairOrder;
 
     await session.withTransaction(async () => {
-      const orderData = { ...req.body };
+      const orderData = pickNewRepairOrderInput(req.body);
 
       // Always use the authenticated user's dealership.
       orderData.dealership = req.user.dealership;
