@@ -26,6 +26,12 @@ const dealershipSchema = new mongoose.Schema(
       address: {
         type: String,
       },
+      // #26: optional map position, used to estimate sister-store
+      // transfer times. Without it the city/state fallback is used.
+      coordinates: {
+        lat: { type: Number, min: -90, max: 90 },
+        lng: { type: Number, min: -180, max: 180 },
+      },
     },
     contactNumber: {
       type: String,
