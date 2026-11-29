@@ -288,6 +288,7 @@ const applyRecommendation = async (req, res) => {
 
       // Step 5: Mark the recommendation as applied.
       recommendation.status = "Applied";
+      recommendation.appliedAt = new Date(); // task #30 KPIs
       await recommendation.save({ session });
 
       const destinationStock = await Inventory.findOne({

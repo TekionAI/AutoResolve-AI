@@ -405,6 +405,7 @@ const applyScheduleRecommendation = async (req, res) => {
           {
             $set: {
               status: "Applied",
+              appliedAt: new Date(), // task #30 KPIs
             },
           },
           {

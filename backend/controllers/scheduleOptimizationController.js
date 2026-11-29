@@ -58,7 +58,7 @@ const optimizeSchedule = async (req, res) => {
               },
             },
             explanation: option.explanation,
-            estimatedTimeSavedMinutes: 0,
+            estimatedTimeSavedMinutes: option.estimatedTimeSavedMinutes || 0,
             status: "Pending",
           },
           $setOnInsert: {

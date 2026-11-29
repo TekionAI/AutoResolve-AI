@@ -61,6 +61,13 @@ const dealershipSchema = new mongoose.Schema(
       ],
       default: [7],
     },
+    // Task #30: labour rate (₹ per hour) used to value recovered workshop
+    // time in the live KPI tiles.
+    labourRatePerHour: {
+      type: Number,
+      default: 1500,
+      min: 0,
+    },
     isActive: {
       type: Boolean,
       default: true,
