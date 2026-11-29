@@ -6,6 +6,9 @@
  *   1. one fully in stock  -> must be "Ready for Service" with stock reserved
  *   2. one short on stock  -> must be "Waiting for Parts" with a partial reserve
  *
+ * Then sources the shortage from a sister store and checks the parts stay
+ * "in transit" (order still blocked) until they are marked received.
+ *
  * Both go through createRepairOrder, which runs inside a MongoDB transaction,
  * so this fails if MongoDB is not running as a replica set.
  *
@@ -159,7 +162,140 @@ const run = async () => {
     "one reservation recorded per repair order"
   );
 
-  console.log("SMOKE TEST PASSED: transactions work end to end.");
+  // ---- Parts in transit (task #3) ------------------------------------
+  console.log("Sourcing the shortage from a sister dealership...");
+
+  const sister = await Dealership.create({
+    name: `CI Sister ${runId}`,
+    dealershipCode: `CI-S-${runId}`,
+    location: { city: "Pune", state: "Maharashtra" },
+  });
+
+  const sisterStock = await Inventory.create({
+    dealership: sister._id,
+    part: part._id,
+    quantity: 20,
+    reservedQuantity: 0,
+  });
+
+  const shortId = shortOrder.body.data._id;
+
+  const generated = await api(`/recommendations/generate/${shortId}`, {
+    method: "POST",
+    token,
+  });
+
+  expect(
+    generated.status === 200 && generated.body.count === 1,
+    "one sourcing recommendation generated for the short RO"
+  );
+
+  const recommendation = generated.body.recommendations[0];
+
+  expect(
+    recommendation.proposedSources?.[0]?.quantity === 7,
+    "plan sources the missing 7 units"
+  );
+
+  const review = await api(`/approvals/${recommendation._id}/review`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status: "Approved" }),
+  });
+
+  expect(review.status === 200, "manager approves the recommendation");
+
+  const applied = await api(
+    `/apply-recommendations/${recommendation._id}/apply`,
+    { method: "PUT", token }
+  );
+
+  expect(
+    applied.status === 200,
+    `recommendation applied (HTTP ${applied.status}${
+      applied.body.message ? `: ${applied.body.message}` : ""
+    })`
+  );
+
+  let order = (await api(`/repair-orders/${shortId}`, { token })).body.data;
+
+  expect(
+    order.status === "Waiting for Parts" &&
+      order.isBlocked === true &&
+      Boolean(order.partsInboundUntil),
+    "RO stays blocked while parts are in transit, with an ETA"
+  );
+
+  expect(
+    (await Inventory.findById(sisterStock._id)).quantity === 13,
+    "sister store stock left immediately (20 -> 13)"
+  );
+
+  expect(
+    (await Inventory.findById(stock._id)).quantity === 5,
+    "destination stock NOT credited before arrival"
+  );
+
+  const regenerated = await api(`/recommendations/generate/${shortId}`, {
+    method: "POST",
+    token,
+  });
+
+  expect(
+    regenerated.status === 200 && regenerated.body.count === 0,
+    "no duplicate order for units already in transit"
+  );
+
+  const transfers = await api(
+    `/transfers?repairOrder=${shortId}&status=In%20Transit`,
+    { token }
+  );
+
+  expect(
+    transfers.status === 200 &&
+      transfers.body.count === 1 &&
+      transfers.body.data[0].quantity === 7,
+    "one in-transit transfer of 7 units listed"
+  );
+
+  const transferId = transfers.body.data[0]._id;
+
+  const received = await api(`/transfers/${transferId}/receive`, {
+    method: "PUT",
+    token,
+  });
+
+  expect(
+    received.status === 200,
+    `transfer marked received (HTTP ${received.status}${
+      received.body.message ? `: ${received.body.message}` : ""
+    })`
+  );
+
+  const receivedAgain = await api(`/transfers/${transferId}/receive`, {
+    method: "PUT",
+    token,
+  });
+
+  expect(receivedAgain.status === 400, "cannot receive the same transfer twice");
+
+  order = (await api(`/repair-orders/${shortId}`, { token })).body.data;
+
+  expect(
+    order.status === "Ready for Service" &&
+      order.isBlocked === false &&
+      !order.partsInboundUntil,
+    "RO unblocked once parts are received"
+  );
+
+  const finalStock = await Inventory.findById(stock._id);
+
+  expect(
+    finalStock.quantity === 12 && finalStock.reservedQuantity === 12,
+    `destination credited and reserved on arrival (qty ${finalStock.quantity}, reserved ${finalStock.reservedQuantity})`
+  );
+
+  console.log("SMOKE TEST PASSED: transactions and in-transit parts work end to end.");
 };
 
 run()

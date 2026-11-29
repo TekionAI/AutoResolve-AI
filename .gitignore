@@ -25,3 +25,7 @@ Thumbs.db
 # Python virtual environment and cache
 ai-service/venv/
 ai-service/__pycache__/
+
+.venv/
+
+.venv/

@@ -17,6 +17,13 @@ export default function StatusBadge({ status }) {
       };
     }
 
+    if (s.includes('inbound') || s.includes('transit')) {
+      return {
+        badge: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+        dot: 'bg-sky-400'
+      };
+    }
+
     if (s.includes('progress') || s.includes('active')) {
       return {
         badge: 'bg-[#00C3B4]/10 text-[#00C3B4] border-[#00C3B4]/20',

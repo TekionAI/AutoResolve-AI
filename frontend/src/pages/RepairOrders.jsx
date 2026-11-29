@@ -5,8 +5,9 @@ import DataTable from '../components/common/DataTable';
 import StatusBadge from '../components/common/StatusBadge';
 import Loading from '../components/common/Loading';
 import api from '../services/api';
+import { transferService } from '../services/transferService';
 import { toast } from 'react-toastify';
-import { Plus, X, RefreshCw, Search, Eye } from 'lucide-react';
+import { Plus, X, RefreshCw, Search, Eye, Truck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 
@@ -37,6 +38,16 @@ const getArray = (response) => {
   return [];
 };
 
+const formatEta = (value) =>
+  value
+    ? new Date(value).toLocaleString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit'
+      })
+    : '-';
+
 export default function RepairOrders() {
   const { user } = useAuth();
   const isTechnician = user?.role === 'Technician';
@@ -50,6 +61,8 @@ export default function RepairOrders() {
   const [selectedRO, setSelectedRO] = useState(null);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(initialForm);
+  const [transfers, setTransfers] = useState([]);
+  const [receivingId, setReceivingId] = useState('');
 
   const loadData = useCallback(async (showLoading = false) => {
     try {
@@ -91,6 +104,47 @@ export default function RepairOrders() {
   loadData(true);
 }, [loadData]);
   useAutoRefresh(loadData);
+
+  const loadTransfers = useCallback(async (repairOrderId) => {
+    if (!repairOrderId || isTechnician) {
+      setTransfers([]);
+      return;
+    }
+
+    try {
+      const res = await transferService.getAll({ repairOrder: repairOrderId });
+      setTransfers(getArray(res));
+    } catch (error) {
+      console.error(error);
+      setTransfers([]);
+    }
+  }, [isTechnician]);
+
+  useEffect(() => {
+    loadTransfers(selectedRO?._id);
+  }, [selectedRO?._id, loadTransfers]);
+
+  const receiveTransfer = async (transferId) => {
+    setReceivingId(transferId);
+
+    try {
+      const res = await transferService.receive(transferId);
+      toast.success(res.data?.message || 'Parts received.');
+
+      const roRes = await repairOrderService.getById(selectedRO._id);
+      setSelectedRO(roRes.data?.data || selectedRO);
+      await loadTransfers(selectedRO._id);
+      await loadData();
+      notifyDataChanged();
+    } catch (error) {
+      console.error(error);
+      toast.error(
+        error.response?.data?.message || 'Could not mark parts as received.'
+      );
+    } finally {
+      setReceivingId('');
+    }
+  };
 
   const updateField = (e) => {
     const { name, value } = e.target;
@@ -243,7 +297,17 @@ export default function RepairOrders() {
     {
       header: 'Status',
       accessor: 'status',
-      render: (r) => <StatusBadge status={r.status} />
+      render: (r) =>
+        r.isBlocked && r.partsInboundUntil ? (
+          <div className="flex flex-col gap-1">
+            <StatusBadge status="Parts Inbound" />
+            <span className="text-xs text-slate-400">
+              ETA {formatEta(r.partsInboundUntil)}
+            </span>
+          </div>
+        ) : (
+          <StatusBadge status={r.status} />
+        )
     },
     {
       header: 'Assigned Technician',
@@ -495,10 +559,17 @@ export default function RepairOrders() {
                 </span>
 
                 {selectedRO.isBlocked && (
-                  <span className="rounded-full bg-red-500/10 px-3 py-1
-                    text-xs font-semibold text-red-400">
-                    Parts Blocked
-                  </span>
+                  selectedRO.partsInboundUntil ? (
+                    <span className="rounded-full bg-sky-500/10 px-3 py-1
+                      text-xs font-semibold text-sky-400">
+                      Parts Inbound · ETA {formatEta(selectedRO.partsInboundUntil)}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-red-500/10 px-3 py-1
+                      text-xs font-semibold text-red-400">
+                      Parts Blocked
+                    </span>
+                  )
                 )}
               </div>
 
@@ -583,6 +654,59 @@ export default function RepairOrders() {
                       'This repair order is blocked due to a parts shortage.'}
                   </p>
 
+                </div>
+              )}
+
+              {!isTechnician && transfers.length > 0 && (
+                <div className="rounded-lg border border-sky-500/30
+                  bg-sky-500/5 p-4">
+
+                  <h3 className="flex items-center gap-2 font-semibold
+                    text-sky-400">
+                    <Truck size={18} />
+                    Parts In Transit
+                  </h3>
+
+                  <div className="mt-3 space-y-2">
+                    {transfers.map((transfer) => (
+                      <div
+                        key={transfer._id}
+                        className="flex flex-wrap items-center justify-between
+                          gap-3 rounded-lg bg-dark-700/60 p-3 text-sm"
+                      >
+                        <div className="text-slate-200">
+                          <div className="font-semibold">
+                            {transfer.quantity} × {transfer.part?.name || 'Part'}
+                          </div>
+                          <div className="text-xs text-slate-400">
+                            From {transfer.sourceName || transfer.sourceType}
+                            {' · '}
+                            {transfer.status === 'Received'
+                              ? `Received ${formatEta(transfer.receivedAt)}`
+                              : `ETA ${formatEta(transfer.expectedArrival)}`}
+                          </div>
+                        </div>
+
+                        {transfer.status === 'In Transit' &&
+                        String(transfer.dealership?._id || transfer.dealership) ===
+                          String(selectedRO.dealership?._id || selectedRO.dealership) ? (
+                          <button
+                            onClick={() => receiveTransfer(transfer._id)}
+                            disabled={receivingId === transfer._id}
+                            className="rounded-lg bg-sky-500 px-3 py-1.5
+                              text-xs font-semibold text-white transition-colors
+                              hover:bg-sky-400 disabled:opacity-50"
+                          >
+                            {receivingId === transfer._id
+                              ? 'Receiving...'
+                              : 'Mark Received'}
+                          </button>
+                        ) : (
+                          <StatusBadge status={transfer.status} />
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

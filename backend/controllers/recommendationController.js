@@ -3,6 +3,7 @@ const RepairOrder = require("../models/RepairOrder");
 const Inventory = require("../models/Inventory");
 const Recommendation = require("../models/Recommendation");
 const { findSourceOptions } = require("../services/sourcingService");
+const { getInTransitQuantity } = require("../services/transferService");
 
 const generateSourcingRecommendations = async (req, res) => {
   try {
@@ -49,10 +50,17 @@ const alreadyReservedQuantity = localStock
       )
   : 0;
 
+// Units already on their way for this order must not be ordered again.
+const inTransitQuantity = await getInTransitQuantity(
+  repairOrder._id,
+  part._id
+);
+
 const shortageQuantity = Math.max(
   0,
   requiredQuantity -
     alreadyReservedQuantity -
+    inTransitQuantity -
     localAvailableQuantity
 );
 

@@ -7,6 +7,12 @@ const Inventory = require("../models/Inventory");
 const VendorInventory = require("../models/VendorInventory");
 const Notification = require("../models/Notification");
 const User = require("../models/User");
+const Transfer = require("../models/Transfer");
+const {
+  expectedArrivalFrom,
+  formatEta,
+  refreshRepairOrderPartsState,
+} = require("../services/transferService");
 
 const applyRecommendation = async (req, res) => {
   const session = await mongoose.startSession();
@@ -187,170 +193,67 @@ const applyRecommendation = async (req, res) => {
         });
       }
 
-      // Step 2: Add the combined transferred stock to the destination.
-      let destinationStock = await Inventory.findOne({
-        dealership: dealershipId,
-        part: partId,
-      }).session(session);
-
-      if (!destinationStock) {
-        destinationStock = new Inventory({
+      // Step 2: Put the stock in transit. It is credited to this
+      // dealership only when someone marks the transfer as received.
+      const transfers = await Transfer.create(
+        validatedSources.map(({ source, quantity }) => ({
           dealership: dealershipId,
+          repairOrder: repairOrder._id,
+          recommendation: recommendation._id,
           part: partId,
-          quantity: 0,
-          reservedQuantity: 0,
-          reservations: [],
-          reorderLevel: 5,
-        });
-      }
-
-      destinationStock.quantity += transferredQuantity;
-      destinationStock.lastStockUpdate = new Date();
-
-      // Step 3: Calculate the quantity this repair order still requires.
-      const requiredQuantity = repairOrder.requiredParts
-        .filter(
-          (item) => item.part.toString() === partId.toString()
-        )
-        .reduce(
-          (total, item) => total + item.requiredQuantity,
-          0
-        );
-
-      if (requiredQuantity <= 0) {
-        throw new Error(
-          "Sourced part is not listed in this repair order"
-        );
-      }
-
-      const existingReservation = destinationStock.reservations
-        .filter(
-          (item) =>
-            item.repairOrder.toString() === repairOrder._id.toString()
-        )
-        .reduce(
-          (total, item) => total + item.quantity,
-          0
-        );
-
-      const remainingRequired = Math.max(
-        0,
-        requiredQuantity - existingReservation
+          quantity,
+          sourceType: source.sourceType,
+          sourceDealership:
+            source.sourceType === "Sister Dealership"
+              ? source.dealership
+              : null,
+          vendor: source.sourceType === "Vendor" ? source.vendor : null,
+          sourceName: source.sourceName || "",
+          unitPrice: Number(source.unitPrice) || 0,
+          expectedArrival: expectedArrivalFrom(
+            source.estimatedDeliveryHours
+          ),
+        })),
+        { session, ordered: true }
       );
 
-
-      // Include both existing unreserved stock and newly transferred stock.
-const availableToReserve = Math.max(
-  0,
-  destinationStock.quantity - destinationStock.reservedQuantity
-);
-
-const quantityToReserve = Math.min(
-  remainingRequired,
-  availableToReserve
-);
-      if (quantityToReserve > 0) {
-        const reservation = destinationStock.reservations.find(
-          (item) =>
-            item.repairOrder.toString() === repairOrder._id.toString()
-        );
-
-        if (reservation) {
-          reservation.quantity += quantityToReserve;
-        } else {
-          destinationStock.reservations.push({
-            repairOrder: repairOrder._id,
-            quantity: quantityToReserve,
-          });
-        }
-
-        destinationStock.reservedQuantity += quantityToReserve;
-      }
-
-      await destinationStock.save({ session });
-
-      // Step 4: Check whether every required part is fully reserved.
-      let allPartsReserved = true;
-
-      for (const requiredPart of repairOrder.requiredParts) {
-        const requiredPartQuantity = repairOrder.requiredParts
-          .filter(
-            (item) =>
-              item.part.toString() === requiredPart.part.toString()
-          )
-          .reduce(
-            (total, item) => total + item.requiredQuantity,
-            0
-          );
-
-        const partInventory = await Inventory.findOne({
-          dealership: dealershipId,
-          part: requiredPart.part,
-        }).session(session);
-
-        const reservedForThisOrder = partInventory
-          ? partInventory.reservations
-              .filter(
-                (item) =>
-                  item.repairOrder.toString() ===
-                  repairOrder._id.toString()
-              )
-              .reduce(
-                (total, item) => total + item.quantity,
-                0
-              )
-          : 0;
-
-        if (reservedForThisOrder < requiredPartQuantity) {
-          allPartsReserved = false;
-          break;
-        }
-      }
-
-      // Step 5: Unblock only when all required parts are reserved.
-      const wasBlocked = repairOrder.isBlocked;
-
-      if (allPartsReserved) {
-        repairOrder.status = "Ready for Service";
-        repairOrder.isBlocked = false;
-        repairOrder.blockedReason = null;
-      } else {
-        repairOrder.status = "Waiting for Parts";
-        repairOrder.isBlocked = true;
-        repairOrder.blockedReason =
-          "One or more required parts are still unavailable";
-      }
+      // Step 3: The order stays blocked, now showing the inbound ETA.
+      await refreshRepairOrderPartsState(
+        repairOrder,
+        dealershipId,
+        session
+      );
 
       await repairOrder.save({ session });
 
-      // Step 6: Notify Managers and Service Advisors when unblocked.
-      if (wasBlocked && allPartsReserved) {
-        const recipients = await User.find({
-          dealership: dealershipId,
-          role: { $in: ["Manager", "Service Advisor"] },
-          isActive: true,
-        })
-          .select("_id")
-          .session(session);
+      // Step 4: Tell Managers and Service Advisors the parts are on the way.
+      const recipients = await User.find({
+        dealership: dealershipId,
+        role: { $in: ["Manager", "Service Advisor"] },
+        isActive: true,
+      })
+        .select("_id")
+        .session(session);
 
-        const notifications = recipients.map((recipient) => ({
-          recipient: recipient._id,
-          dealership: dealershipId,
-          type: "REPAIR_ORDER_UNBLOCKED",
-          title: "Repair Order Unblocked",
-          message: `Repair order ${repairOrder.roNumber} now has all required parts reserved and is ready for service.`,
-          relatedEntity: {
-            entityType: "RepairOrder",
-            entityId: repairOrder._id,
-          },
-        }));
+      const notifications = recipients.map((recipient) => ({
+        recipient: recipient._id,
+        dealership: dealershipId,
+        type: "INVENTORY_TRANSFER",
+        title: "Parts Dispatched",
+        message:
+          `${transferredQuantity} unit(s) for repair order ${repairOrder.roNumber} ` +
+          `are in transit, expected by ${formatEta(repairOrder.partsInboundUntil)}.`,
+        relatedEntity: {
+          entityType: "RepairOrder",
+          entityId: repairOrder._id,
+        },
+      }));
 
-        if (notifications.length > 0) {
-          await Notification.insertMany(notifications, { session });
-        }
+      if (notifications.length > 0) {
+        await Notification.insertMany(notifications, { session });
       }
 
-      // Step 7: Mark the recommendation as applied.
+      // Step 5: Mark the recommendation as applied.
       recommendation.status = "Applied";
       await recommendation.save({ session });
 
@@ -360,12 +263,13 @@ const quantityToReserve = Math.min(
         partId,
         sourceBreakdown,
         transferredQuantity,
-        reservedQuantity: quantityToReserve,
-        remainingShortage: Math.max(
-          0,
-          requiredQuantity - existingReservation - quantityToReserve
-        ),
-        allPartsReserved,
+        transfers: transfers.map((transfer) => ({
+          id: transfer._id,
+          sourceName: transfer.sourceName,
+          quantity: transfer.quantity,
+          expectedArrival: transfer.expectedArrival,
+        })),
+        partsInboundUntil: repairOrder.partsInboundUntil,
         repairOrderStatus: repairOrder.status,
         recommendationStatus: recommendation.status,
       };
@@ -373,7 +277,9 @@ const quantityToReserve = Math.min(
 
     return res.status(200).json({
       success: true,
-      message: "Recommendation applied and inventory updated successfully",
+      message: result?.partsInboundUntil
+        ? `Parts dispatched. Expected by ${formatEta(result.partsInboundUntil)}; mark them received when they arrive.`
+        : "Recommendation applied and parts dispatched",
       data: result,
     });
   } catch (error) {

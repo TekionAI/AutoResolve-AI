@@ -123,6 +123,13 @@ const repairOrderSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+
+    // Latest ETA of parts still in transit for this order (null when none).
+    // The order stays "Waiting for Parts" until those parts are received.
+    partsInboundUntil: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
