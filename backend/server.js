@@ -23,6 +23,11 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const webhookRoutes = require("./routes/webhookRoutes");
 const demoRoutes = require("./routes/demoRoutes");
 const incomingStockRoutes = require("./routes/incomingStockRoutes");
+const {
+  hideServerErrors,
+  apiNotFound,
+  errorHandler,
+} = require("./middleware/errorHandling");
 
 const app = express();
 
@@ -55,6 +60,10 @@ app.use(
     credentials: true,
   })
 );
+
+// #15: 500-level responses get a generic message; details go to the server log.
+// Placed before every route, the webhook included.
+app.use(hideServerErrors);
 
 // #32: Tekion ARC webhook. Mounted before express.json() because its
 // signature is checked against the raw request body.
@@ -93,6 +102,11 @@ app.get("/api/health", (req, res) => {
     service: "AutoResolve AI Backend",
   });
 });
+
+// #15: JSON 404 for unknown API routes, then the final error handler
+// (bad JSON bodies, thrown errors). Keep these after every route.
+app.use("/api", apiNotFound);
+app.use(errorHandler);
 
 const { startStallWatcher } = require("./services/stallWatcher");
 
