@@ -224,6 +224,11 @@ const recommendationSchema = new mongoose.Schema(
       ref: "User",
       default: null,
     },
+    // Task #30: when it was applied (for "recovered today" KPIs).
+    appliedAt: {
+      type: Date,
+      default: null,
+    },
     reviewedAt: {
       type: Date,
       default: null,

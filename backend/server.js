@@ -23,6 +23,7 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const webhookRoutes = require("./routes/webhookRoutes");
 const demoRoutes = require("./routes/demoRoutes");
 const incomingStockRoutes = require("./routes/incomingStockRoutes");
+const kpiRoutes = require("./routes/kpiRoutes");
 
 const app = express();
 
@@ -77,6 +78,7 @@ app.use("/api/schedules", scheduleRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/incoming-stock", incomingStockRoutes);
+app.use("/api/kpis", kpiRoutes);
 app.use("/api/demo", demoRoutes);
 
 app.get("/", (req, res) => {

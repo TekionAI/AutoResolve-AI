@@ -975,6 +975,21 @@ const run = async () => {
     "the stalled order keeps waiting for its parts until they arrive"
   );
 
+  // Task #30: the live KPI tiles reflect what just happened.
+  const kpis = await api("/kpis/today", { token });
+  expect(
+    kpis.status === 200 &&
+      kpis.body.data.stallsCaught >= 1 &&
+      kpis.body.data.jobsPulledForward >= 1 &&
+      kpis.body.data.idleHoursRecovered >= 1 &&
+      kpis.body.data.rupeesRecovered >= kpis.body.data.labourRatePerHour,
+    `KPI tiles show the stall caught and the hour recovered (${JSON.stringify(kpis.body.data || kpis.body)})`
+  );
+  expect(
+    (await api("/kpis/today", { token: techToken })).status === 403,
+    "technicians cannot read the KPI tiles"
+  );
+
   // ---------------------------------------------------------------------
   console.log("\n[9] Checking inventory records are consistent...");
   const allStock = await Inventory.find({ dealership: dealership._id });

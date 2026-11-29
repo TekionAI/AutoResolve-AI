@@ -4,6 +4,7 @@ import { repairOrderService } from '../services/repairOrderService';
 import { scheduleService } from '../services/scheduleService';
 import StatCard from '../components/common/StatCard';
 import Loading from '../components/common/Loading';
+import LiveKpiTiles from '../components/common/LiveKpiTiles';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 import { demoService } from '../services/demoService';
 import { toast } from 'react-toastify';
@@ -254,6 +255,9 @@ export default function Dashboard() {
           {error}
         </div>
       )}
+
+      {/* Task #30: live, measured KPIs for today */}
+      <LiveKpiTiles />
 
       {/* KPI Cards */}
 

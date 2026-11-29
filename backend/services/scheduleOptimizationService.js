@@ -228,6 +228,10 @@ const generateReschedulingOptions = async (dealershipId) => {
       : ` ${blockedOrder.roNumber}: ${returnSlot.note}.`;
 
     recommendations.push({
+      // Task #30: workshop minutes put to use instead of waiting on parts.
+      estimatedTimeSavedMinutes: Math.round(
+        (new Date(slot.scheduledEnd) - new Date(slot.scheduledStart)) / 60000
+      ),
       blockedRepairOrder: blockedOrder,
       repairOrderToMoveForward: readyOrder,
       proposedStart: slot.scheduledStart,
