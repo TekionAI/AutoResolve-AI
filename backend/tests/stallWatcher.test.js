@@ -8,6 +8,8 @@ const {
   computeShortfall,
   formatDuration,
   minutesBetween,
+  computeNewEta,
+  formatEta,
 } = require("../services/stallWatcher");
 
 test("defaults: on, every 30 s, 1 min grace, deliveries overdue after 30 min", () => {
@@ -109,4 +111,53 @@ test("durations read naturally in alerts", () => {
     minutesBetween(new Date("2026-12-01T09:00:00Z"), new Date("2026-12-01T10:30:59Z")),
     90
   );
+});
+
+// --- Task #21: supplier delays ------------------------------------------
+
+const NOW = new Date("2026-12-01T06:30:00Z"); // 12:00 IST
+const HOUR = 60 * 60 * 1000;
+
+test("a delay pushes the current ETA back by that many hours", () => {
+  const currentEta = new Date(NOW.getTime() + 2 * HOUR);
+  const eta = computeNewEta({ currentEta, now: NOW, delayHours: 6 });
+
+  assert.equal(eta.getTime(), currentEta.getTime() + 6 * HOUR);
+});
+
+test("a delay on an already-late delivery counts from now", () => {
+  const currentEta = new Date(NOW.getTime() - 3 * HOUR);
+  const eta = computeNewEta({ currentEta, now: NOW, delayHours: "1.5" });
+
+  assert.equal(eta.getTime(), NOW.getTime() + 1.5 * HOUR);
+});
+
+test("an explicit future time is used as the new ETA", () => {
+  const eta = computeNewEta({
+    currentEta: null,
+    now: NOW,
+    expectedAt: "2026-12-02T04:30:00Z",
+  });
+
+  assert.equal(eta.toISOString(), "2026-12-02T04:30:00.000Z");
+});
+
+test("invalid delays are refused with a 400", () => {
+  const refused = (input) =>
+    assert.throws(
+      () => computeNewEta({ currentEta: null, now: NOW, ...input }),
+      (error) => error.statusCode === 400
+    );
+
+  refused({ delayHours: 0 });
+  refused({ delayHours: -2 });
+  refused({ delayHours: "soon" });
+  refused({ delayHours: 721 });
+  refused({});
+  refused({ expectedAt: "not a date" });
+  refused({ expectedAt: "2026-12-01T05:00:00Z" }); // in the past
+});
+
+test("ETAs are shown in India time", () => {
+  assert.match(formatEta(NOW), /12:00/);
 });

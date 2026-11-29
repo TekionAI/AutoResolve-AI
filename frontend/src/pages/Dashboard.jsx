@@ -4,7 +4,9 @@ import { repairOrderService } from '../services/repairOrderService';
 import { scheduleService } from '../services/scheduleService';
 import StatCard from '../components/common/StatCard';
 import Loading from '../components/common/Loading';
-import useAutoRefresh from '../hooks/useAutoRefresh';
+import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
+import { demoService } from '../services/demoService';
+import { toast } from 'react-toastify';
 
 import {
   RefreshCw,
@@ -17,7 +19,8 @@ import {
   BarChart3,
   TrendingUp,
   Users,
-  Package
+  Package,
+  Zap
 } from 'lucide-react';
 
 const getData = (response) => {
@@ -70,6 +73,9 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  // #33: Simulate stall demo button
+  const [canSimulate, setCanSimulate] = useState(false);
+  const [simulating, setSimulating] = useState(false);
 
   const fetchDashboardData = useCallback(async (showRefresh = false) => {
     try {
@@ -105,6 +111,34 @@ export default function Dashboard() {
   }, [fetchDashboardData]);
 
   useAutoRefresh(fetchDashboardData);
+
+  // The backend decides who sees the button (demo mode, demo store Manager).
+  useEffect(() => {
+    demoService
+      .getStatus()
+      .then((res) => setCanSimulate(Boolean(res.data?.data?.canSimulate)))
+      .catch(() => setCanSimulate(false));
+  }, []);
+
+  const simulateStall = async () => {
+    const confirmed = window.confirm(
+      'Reset the demo day and open a new urgent job that is short on parts?\n\n' +
+        'All demo repair orders, stock and plans go back to the start of the day.'
+    );
+    if (!confirmed) return;
+
+    try {
+      setSimulating(true);
+      const res = await demoService.simulateStall({ reset: true });
+      toast.success(res.data?.message || 'Stall simulated', { autoClose: 9000 });
+      notifyDataChanged();
+      await fetchDashboardData(true);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not simulate the stall');
+    } finally {
+      setSimulating(false);
+    }
+  };
 
   if (loading) return <Loading />;
 
@@ -179,6 +213,22 @@ export default function Dashboard() {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-3">
+        {canSimulate && (
+          <button
+            onClick={simulateStall}
+            disabled={simulating}
+            title="Resets the demo day and opens an urgent job that is short on parts"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-lg
+              border border-amber-500/60 text-amber-300 hover:bg-amber-500/10
+              disabled:opacity-50 disabled:cursor-not-allowed
+              text-sm font-semibold transition-all duration-200"
+          >
+            <Zap size={16} />
+            {simulating ? 'Simulating...' : 'Simulate stall'}
+          </button>
+        )}
+
         <button
           onClick={() => fetchDashboardData(true)}
           disabled={refreshing}
@@ -194,6 +244,7 @@ export default function Dashboard() {
           />
           {refreshing ? 'Refreshing...' : 'Refresh Data'}
         </button>
+        </div>
       </div>
 
       {error && (

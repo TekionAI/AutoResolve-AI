@@ -151,6 +151,78 @@ function ReceiveForm({ item, onReceived }) {
   );
 }
 
+// #21: record a supplier delay. The backend moves the ETA and the agent
+// immediately looks for a faster way to get the parts.
+function DelayForm({ item, onUpdated }) {
+  const [hours, setHours] = useState('');
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const delayHours = Number(hours);
+  const invalid = !hours || !Number.isFinite(delayHours) || delayHours <= 0;
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (invalid) return;
+
+    try {
+      setSaving(true);
+      const res = await incomingStockService.updateEta(item._id, {
+        delayHours,
+        reason: reason.trim()
+      });
+      toast.info(res.data?.message || 'ETA updated', { autoClose: 8000 });
+      setHours('');
+      setReason('');
+      notifyDataChanged();
+      onUpdated();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to update the ETA');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-3 flex flex-wrap items-end gap-3 border-t border-slate-700/60 pt-3"
+    >
+      <label className="text-xs text-slate-400">
+        Supplier delay (hours)
+        <input
+          type="number"
+          min="0.25"
+          step="0.25"
+          value={hours}
+          onChange={(e) => setHours(e.target.value)}
+          className="mt-1 block w-28 rounded-md border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-white"
+          placeholder="e.g. 6"
+        />
+      </label>
+      <label className="min-w-[12rem] flex-1 text-xs text-slate-400">
+        Reason (optional)
+        <input
+          type="text"
+          maxLength={200}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          className="mt-1 block w-full rounded-md border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-white"
+          placeholder="e.g. Truck breakdown on the expressway"
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={invalid || saving}
+        className="inline-flex items-center gap-2 rounded-md border border-amber-500/60 px-3 py-1.5 text-sm font-semibold text-amber-300 hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <Clock size={16} />
+        {saving ? 'Updating...' : 'Report delay'}
+      </button>
+    </form>
+  );
+}
+
 export default function Receiving() {
   const { user } = useAuth();
   const canReceive = ['Receiver', 'Manager'].includes(user?.role);
@@ -352,6 +424,10 @@ export default function Receiving() {
                     item={item}
                     onReceived={loadData}
                   />
+                )}
+
+                {canReceive && (
+                  <DelayForm item={item} onUpdated={loadData} />
                 )}
               </div>
             );

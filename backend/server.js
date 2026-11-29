@@ -20,6 +20,8 @@ const serviceBayRoutes = require("./routes/serviceBayRoutes");
 const scheduleRoutes = require("./routes/scheduleRoutes");
 const authRoutes = require("./routes/authRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
+const webhookRoutes = require("./routes/webhookRoutes");
+const demoRoutes = require("./routes/demoRoutes");
 const incomingStockRoutes = require("./routes/incomingStockRoutes");
 
 const app = express();
@@ -54,6 +56,10 @@ app.use(
   })
 );
 
+// #32: Tekion ARC webhook. Mounted before express.json() because its
+// signature is checked against the raw request body.
+app.use("/api/webhooks", webhookRoutes);
+
 app.use(express.json());
 app.use("/api/dealerships", dealershipRoutes);
 app.use("/api/parts", partsRoutes);
@@ -71,6 +77,7 @@ app.use("/api/schedules", scheduleRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/incoming-stock", incomingStockRoutes);
+app.use("/api/demo", demoRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({
