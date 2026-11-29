@@ -19,6 +19,15 @@ import { toast } from 'react-toastify';
 import { recommendationService } from '../services/recommendationService';
 import { repairOrderService } from '../services/repairOrderService';
 import Loading from '../components/common/Loading';
+import {
+  AgentBadge,
+  AgentSteps,
+  AlternatePartCard,
+  CostComparisonCard,
+  ReliabilityWarnings,
+  ScheduleCard,
+  SmsPreviewCard
+} from '../components/decision/AgentInsights';
 
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 
@@ -282,6 +291,8 @@ export default function AIDecisionCentre() {
 
         const sourcingOptions = rec.sourcingOptions || [];
         const proposedSources = rec.proposedSources || [];
+        // #24: "use the alternate on our shelf" plans order nothing
+        const isAlternatePlan = Boolean(rec.alternatePart?.part);
 
 const totalAllocated = proposedSources.reduce(
   (total, source) => total + Number(source.quantity || 0),
@@ -335,11 +346,15 @@ const isFullyFulfilled = remainingShortage === 0;
                     Sourcing Recommendation {index + 1}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    AI-assisted sourcing analysis
+                    {rec.generatedBy === 'agent'
+                      ? 'Planned by the AutoResolve agent'
+                      : 'AI-assisted sourcing analysis'}
                   </p>
                 </div>
               </div>
 
+              <div className="flex flex-wrap items-center gap-2">
+              <AgentBadge rec={rec} />
               <span
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
                   status === 'Applied'
@@ -351,6 +366,7 @@ const isFullyFulfilled = remainingShortage === 0;
               >
                 {status}
               </span>
+              </div>
             </div>
 
             <div className="space-y-6 p-5">
@@ -384,6 +400,15 @@ const isFullyFulfilled = remainingShortage === 0;
                 )}
               </div>
              
+              {/* #24 / #31: agent extras */}
+              <AlternatePartCard rec={rec} />
+              <ReliabilityWarnings rec={rec} />
+              <CostComparisonCard rec={rec} />
+              <ScheduleCard rec={rec} />
+              <SmsPreviewCard rec={rec} />
+              <AgentSteps rec={rec} />
+
+{!isAlternatePlan && (<>
 {/* Combined Sourcing Plan */}
 <div className="rounded-xl border border-dark-700 bg-dark-900/70 p-5">
   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -590,6 +615,8 @@ const isFullyFulfilled = remainingShortage === 0;
               </div>
 
               
+
+</>)}
 
               {/* Manager Actions */}
               {id && (

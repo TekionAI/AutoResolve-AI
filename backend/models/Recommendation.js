@@ -157,6 +157,16 @@ const recommendationSchema = new mongoose.Schema(
           type: Boolean,
           default: false,
         },
+        // #27: share of ordered units this source really delivered (null = no history)
+        fillRate: {
+          type: Number,
+          default: null,
+        },
+        // #27: what the source lists, before allowing for its fill rate
+        listedQuantity: {
+          type: Number,
+          default: null,
+        },
       },
     ],
     proposedSchedule: {
@@ -205,6 +215,54 @@ const recommendationSchema = new mongoose.Schema(
     explanation: {
       type: String,
       required: true,
+    },
+    // #24: who built this plan. "formula" = the scoring path, "agent" = the
+    // LangGraph agent in ai-service (only when AGENT_ENABLED=true).
+    generatedBy: {
+      type: String,
+      enum: ["formula", "agent"],
+      default: "formula",
+    },
+    // #24: the agent's reasoning, shown in the Decision Centre
+    agent: {
+      mode: { type: String, enum: ["llm", "rules", null], default: null },
+      trigger: { type: String, default: null },
+      confidence: { type: Number, min: 0, max: 1, default: null },
+      note: { type: String, default: null },
+      action: { type: String, default: null },
+      // #28: chosen plan vs cheapest / fastest, valued at the labour rate
+      costComparison: { type: mongoose.Schema.Types.Mixed, default: null },
+      // #27: sources that often deliver short
+      warnings: [{ type: String }],
+      trace: [
+        {
+          _id: false,
+          step: Number,
+          tool: String,
+          summary: String,
+          ms: Number,
+        },
+      ],
+    },
+    // #31: SMS the agent drafted for the customer (preview only, not sent)
+    customerMessage: {
+      channel: { type: String, default: null },
+      to: { type: String, default: null },
+      text: { type: String, default: null },
+    },
+    // #23/#24: use an approved alternate part from our own shelf instead of
+    // ordering the original. Applying it swaps the part on the repair order.
+    alternatePart: {
+      part: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Part",
+        default: null,
+      },
+      partNumber: { type: String, default: null },
+      name: { type: String, default: null },
+      relation: { type: String, default: null },
+      warrantySafe: { type: Boolean, default: null },
+      quantity: { type: Number, default: 0 },
     },
     estimatedTimeSavedMinutes: {
       type: Number,
