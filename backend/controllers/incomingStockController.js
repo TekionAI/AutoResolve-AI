@@ -10,6 +10,10 @@ const {
   allocateFreeStock,
   notifyStaff,
 } = require("../services/stockAllocationService");
+const {
+  computeNewEta,
+  respondToDeliverySlip,
+} = require("../services/stallWatcher");
 
 const httpError = (statusCode, message) => {
   const error = new Error(message);
@@ -227,4 +231,70 @@ const receiveIncomingStock = async (req, res) => {
   }
 };
 
-module.exports = { getIncomingStock, receiveIncomingStock };
+// PATCH /api/incoming-stock/:id/eta   (task #21)
+// Body: { delayHours, reason } or { expectedAt, reason }
+// Records the supplier's new ETA, then lets the agent react at once: if a
+// waiting job depends on this delivery, it looks for a faster source.
+const updateIncomingEta = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      throw httpError(400, "Invalid incoming stock ID");
+    }
+
+    const incoming = await IncomingStock.findOne({
+      _id: req.params.id,
+      dealership: req.user.dealership,
+    })
+      .populate("part", "name partNumber")
+      .populate("repairOrder", "roNumber status");
+
+    if (!incoming) {
+      throw httpError(404, "Incoming stock not found");
+    }
+
+    if (!OPEN_STATUSES.includes(incoming.status)) {
+      throw httpError(400, "This delivery has already been fully received");
+    }
+
+    const now = new Date();
+    const previousEta = incoming.expectedAt;
+    const newEta = computeNewEta({
+      currentEta: previousEta,
+      now,
+      delayHours: req.body?.delayHours,
+      expectedAt: req.body?.expectedAt,
+    });
+    const reason = String(req.body?.reason || "").trim().slice(0, 200);
+
+    incoming.expectedAt = newEta;
+    incoming.etaChanges.push({
+      from: previousEta,
+      to: newEta,
+      reason,
+      changedBy: req.user._id,
+      changedAt: now,
+    });
+    await incoming.save();
+
+    const agent = await respondToDeliverySlip({
+      incoming,
+      previousEta,
+      newEta,
+      reason,
+      now,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: agent.summary,
+      data: { incoming, agent },
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+module.exports = { getIncomingStock, receiveIncomingStock, updateIncomingEta };

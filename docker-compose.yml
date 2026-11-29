@@ -60,6 +60,10 @@ services:
       AI_SERVICE_URL: http://ai-service:8000
       # #14: must match the ai-service's AI_SERVICE_KEY
       AI_SERVICE_KEY: ${AI_SERVICE_KEY:-ci-test-service-key-not-for-production}
+      # #32: shared secret that signs Tekion ARC webhook calls
+      ARC_WEBHOOK_SECRET: ${ARC_WEBHOOK_SECRET:-ci-arc-webhook-secret-not-for-production}
+      # #33: enables the Simulate stall button (demo store only)
+      DEMO_MODE: ${DEMO_MODE:-true}
       # #13: the Docker frontend runs on port 8080, so CORS must allow it
       FRONTEND_URL: http://localhost:8080
     ports:

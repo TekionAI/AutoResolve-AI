@@ -7,7 +7,12 @@ const { onOrderFor } = require("./stockAllocationService");
 // short part of a repair order. Used by the Generate button
 // (recommendationController) and by the stall watcher (task #19).
 // repairOrder must have requiredParts.part populated.
-const generateRecommendationsForRepairOrder = async (repairOrder) => {
+// ignoreIncomingStockIds: deliveries not to count as "on order" (task #21:
+// a delayed delivery, so the plan looks for a faster alternative).
+const generateRecommendationsForRepairOrder = async (
+  repairOrder,
+  { ignoreIncomingStockIds = [] } = {}
+) => {
   const generatedRecommendations = [];
 
   for (const item of repairOrder.requiredParts) {
@@ -41,7 +46,12 @@ const alreadyReservedQuantity = localStock
 
 // Units already ordered / in transit for this job are not a shortage,
 // otherwise the AI would re-order parts that are on their way.
-const onOrderQuantity = await onOrderFor(repairOrder._id, part._id);
+const onOrderQuantity = await onOrderFor(
+  repairOrder._id,
+  part._id,
+  null,
+  ignoreIncomingStockIds
+);
 
 const shortageQuantity = Math.max(
 0,

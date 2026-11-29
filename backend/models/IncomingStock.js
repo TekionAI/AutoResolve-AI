@@ -76,6 +76,16 @@ const incomingStockSchema = new mongoose.Schema(
       default: null,
     },
     receipts: [receiptSchema],
+    // Every ETA change reported by the supplier (task #21).
+    etaChanges: [
+      {
+        from: { type: Date, default: null },
+        to: { type: Date, required: true },
+        reason: { type: String, trim: true, default: "" },
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        changedAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   {
     timestamps: true,
