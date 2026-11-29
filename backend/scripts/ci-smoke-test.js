@@ -199,6 +199,32 @@ const run = async () => {
   };
 
   // ---------------------------------------------------------------------
+  console.log("\n[2b] Viewing sourcing options does not create notifications...");
+  const shortageAlertFilter = {
+    type: "PARTS_SHORTAGE",
+    "relatedEntity.entityId": roB._id,
+  };
+  expect(
+    (await Notification.countDocuments(shortageAlertFilter)) >= 1,
+    "creating the short order raised a parts-shortage alert"
+  );
+
+  // Clear it, then view the page twice: a read must not recreate it.
+  await Notification.deleteMany(shortageAlertFilter);
+  const viewOnce = await api(`/sourcing/repair-order/${roB._id}`, { token });
+  const viewTwice = await api(`/sourcing/repair-order/${roB._id}`, { token });
+  expect(
+    viewOnce.status === 200 &&
+      viewTwice.status === 200 &&
+      viewOnce.body.results?.some((item) => item.shortageQuantity > 0),
+    `sourcing options shown for the short order (${detail(viewOnce)})`
+  );
+  expect(
+    (await Notification.countDocuments(shortageAlertFilter)) === 0,
+    "viewing sourcing options creates no notifications"
+  );
+
+  // ---------------------------------------------------------------------
   console.log("\n[3] Creating a Receiver and a Technician with skills...");
   const receiverEmail = `ci-receiver-${runId.toLowerCase()}@autoresolve.test`;
   const techEmail = `ci-tech-${runId.toLowerCase()}@autoresolve.test`;
