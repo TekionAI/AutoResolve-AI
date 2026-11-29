@@ -183,6 +183,24 @@ const recommendationSchema = new mongoose.Schema(
         ref: "ServiceBay",
         default: null,
       },
+      // Task #25: the stalled order's own booking for after its parts arrive.
+      returnSlot: {
+        partsEta: { type: Date, default: null },
+        proposedStart: { type: Date, default: null },
+        proposedEnd: { type: Date, default: null },
+        technician: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Technician",
+          default: null,
+        },
+        serviceBay: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "ServiceBay",
+          default: null,
+        },
+        // Why no return slot was proposed (e.g. part not on order yet).
+        note: { type: String, default: "" },
+      },
     },
     explanation: {
       type: String,
@@ -204,6 +222,11 @@ const recommendationSchema = new mongoose.Schema(
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
+      default: null,
+    },
+    // Task #30: when it was applied (for "recovered today" KPIs).
+    appliedAt: {
+      type: Date,
       default: null,
     },
     reviewedAt: {

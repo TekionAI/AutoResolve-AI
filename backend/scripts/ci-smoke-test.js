@@ -16,6 +16,10 @@
  *   6. cancelling: a cancelled job's parts go to the waiting job, which unblocks
  *   7. booking: two simultaneous bookings never overlap; double-click books once
  *   8. job: start marks the bay Occupied; complete deducts parts, frees the bay
+ *  8e. a technician reports a missing part mid-job: in-stock part is just
+ *      reserved; a missing one stalls the job and wakes the agent (#20)
+ *  8f. the optimiser pulls a ready job forward AND books the stalled job's
+ *      return after its part ETA; applying moves its paused booking (#25)
  *   9. inventory records are consistent at the end
  *
  * Run inside the backend container:
@@ -813,6 +817,180 @@ const run = async () => {
   expect(arcCancel.status === 200, "the ARC order can be cancelled again");
 
   // ---------------------------------------------------------------------
+  console.log("\n[8e] Technician reports a missing part mid-job (#20)...");
+  // RO-C is Ready with a booking later on; move it to now and start it.
+  const schedCNow = new Date(Date.now() - 60 * 1000);
+  await Schedule.updateOne(
+    { _id: schedC._id },
+    { $set: { scheduledStart: schedCNow, scheduledEnd: new Date(schedCNow.getTime() + 60 * 60000) } }
+  );
+  const startC = await api(`/technicians/me/jobs/${roC._id}/start`, {
+    method: "PATCH",
+    token: techToken,
+  });
+  expect(startC.status === 200, `technician starts RO-C (${detail(startC)})`);
+
+  const disc = await Part.create({
+    partNumber: `CI-DSC-${runId}`,
+    name: "Brake Disc",
+    category: "Brakes",
+    unitPrice: 4000,
+  });
+  await Inventory.create({ dealership: dealership._id, part: disc._id, quantity: 1, reservedQuantity: 0 });
+
+  const catalogue = await api("/technicians/me/parts", { token: techToken });
+  expect(
+    catalogue.status === 200 &&
+      catalogue.body.data.some((p) => String(p._id) === String(disc._id)) &&
+      catalogue.body.data.every((p) => p.unitPrice === undefined),
+    "technician can pick parts (without prices)"
+  );
+
+  const inStockReport = await api(`/technicians/me/jobs/${roC._id}/missing-part`, {
+    method: "PATCH",
+    token: techToken,
+    body: JSON.stringify({ part: String(disc._id), quantity: 1 }),
+  });
+  expect(
+    inStockReport.status === 200 && inStockReport.body.data?.stalled === false,
+    `a part that is in stock is just reserved, job continues (${detail(inStockReport)})`
+  );
+  expect(
+    (await RepairOrder.findById(roC._id)).status === "In Progress",
+    "RO-C is still In Progress"
+  );
+
+  const stallReport = await api(`/technicians/me/jobs/${roC._id}/missing-part`, {
+    method: "PATCH",
+    token: techToken,
+    body: JSON.stringify({ part: String(disc._id), quantity: 2, note: "Disc scored" }),
+  });
+  expect(
+    stallReport.status === 200 && stallReport.body.data?.stalled === true,
+    `a missing part stalls the job (${detail(stallReport)})`
+  );
+
+  const roCStalled = await RepairOrder.findById(roC._id);
+  const pausedC = await Schedule.findById(schedC._id);
+  expect(
+    roCStalled.status === "Waiting for Parts" && roCStalled.isBlocked,
+    "RO-C is back to Waiting for Parts"
+  );
+  expect(pausedC.status === "Delayed", "its booking is paused (Delayed)");
+  expect((await ServiceBay.findById(bay._id)).status === "Available", "the bay is freed");
+  expect(
+    (await Technician.findById(technician._id)).availabilityStatus === "Available",
+    "the technician is freed"
+  );
+
+  // The agent is woken straight away (no grace period): wait a few seconds.
+  let midJobStall = null;
+  for (let i = 0; i < 30 && !midJobStall; i++) {
+    midJobStall = await StallEvent.findOne({ key: `PARTS_SHORT:${roC._id}`, status: "Open" });
+    if (!midJobStall) await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  expect(
+    midJobStall && /stalled mid-job/.test(midJobStall.message),
+    `the agent woke at once and opened a mid-job stall (${midJobStall?.message || "none"})`
+  );
+
+  // ---------------------------------------------------------------------
+  console.log("\n[8f] Optimiser resequences: pull forward + book the return (#25)...");
+  // The 2 discs are ordered and due in 26 hours.
+  const discEta = new Date(Date.now() + 26 * 60 * 60000);
+  await IncomingStock.create({
+    dealership: dealership._id,
+    part: disc._id,
+    repairOrder: roC._id,
+    sourceType: "Vendor",
+    vendor: vendor._id,
+    sourceName: "CI Parts Vendor",
+    orderedQuantity: 2,
+    status: "Ordered",
+    expectedAt: discEta,
+  });
+
+  // A ready job to pull forward into the freed time.
+  await Inventory.updateOne({ dealership: dealership._id, part: part._id }, { $inc: { quantity: 1 } });
+  const roERes = await api("/repair-orders", {
+    method: "POST",
+    token,
+    body: JSON.stringify(newRepairOrder("E", 1)),
+  });
+  expect(
+    roERes.status === 201 && roERes.body.data?.status === "Ready for Service",
+    `a ready order to pull forward (${detail(roERes)})`
+  );
+  const roE = roERes.body.data;
+
+  const optimize = await api(`/schedules/optimize/${dealership._id}`, { method: "POST", token });
+  const plan = (optimize.body.data || []).find(
+    (rec) => String(rec.repairOrder?._id || rec.repairOrder) === String(roC._id)
+  );
+  const ret = plan?.proposedSchedule?.returnSlot;
+  expect(
+    optimize.status === 200 &&
+      String(plan?.proposedSchedule?.repairOrderToMoveForward?._id) === String(roE._id),
+    `the ready order is pulled forward (${detail(optimize)})`
+  );
+  expect(
+    ret?.proposedStart && new Date(ret.proposedStart) >= new Date(discEta.getTime() + 60 * 60000),
+    `the stalled order's return is booked after its parts ETA (${ret?.proposedStart || ret?.note})`
+  );
+
+  const approve = await api(`/approvals/${plan._id}/review`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status: "Approved" }),
+  });
+  expect(approve.status === 200, `plan approved (${detail(approve)})`);
+
+  const applyPlan = await api(`/schedules/apply-recommendation/${plan._id}`, { method: "PUT", token });
+  expect(applyPlan.status === 200, `plan applied in one go (${detail(applyPlan)})`);
+
+  const bookingE = await Schedule.findOne({ repairOrder: roE._id, status: "Scheduled" });
+  const returnC = await Schedule.find({
+    repairOrder: roC._id,
+    status: { $in: ["Scheduled", "In Progress", "Delayed"] },
+  });
+  expect(bookingE, "the pulled-forward order is booked");
+  expect(
+    returnC.length === 1 &&
+      String(returnC[0]._id) === String(schedC._id) &&
+      returnC[0].status === "Scheduled" &&
+      returnC[0].scheduledStart.getTime() === new Date(ret.proposedStart).getTime(),
+    "the paused booking was MOVED to the return slot (not duplicated)"
+  );
+  const sameResource =
+    String(bookingE.technician) === String(returnC[0].technician) ||
+    String(bookingE.serviceBay) === String(returnC[0].serviceBay);
+  expect(
+    !sameResource ||
+      bookingE.scheduledEnd <= returnC[0].scheduledStart ||
+      returnC[0].scheduledEnd <= bookingE.scheduledStart,
+    "the two bookings never overlap"
+  );
+  expect(
+    (await RepairOrder.findById(roC._id)).status === "Waiting for Parts",
+    "the stalled order keeps waiting for its parts until they arrive"
+  );
+
+  // Task #30: the live KPI tiles reflect what just happened.
+  const kpis = await api("/kpis/today", { token });
+  expect(
+    kpis.status === 200 &&
+      kpis.body.data.stallsCaught >= 1 &&
+      kpis.body.data.jobsPulledForward >= 1 &&
+      kpis.body.data.idleHoursRecovered >= 1 &&
+      kpis.body.data.rupeesRecovered >= kpis.body.data.labourRatePerHour,
+    `KPI tiles show the stall caught and the hour recovered (${JSON.stringify(kpis.body.data || kpis.body)})`
+  );
+  expect(
+    (await api("/kpis/today", { token: techToken })).status === 403,
+    "technicians cannot read the KPI tiles"
+  );
+
+  // ---------------------------------------------------------------------
   console.log("\n[9] Checking inventory records are consistent...");
   const allStock = await Inventory.find({ dealership: dealership._id });
   const consistent = allStock.every(
@@ -888,7 +1066,7 @@ const run = async () => {
     "a second click without reset opens the next scripted order"
   );
 
-  console.log("\nSMOKE TEST PASSED: transactions, receiving, cancelling, booking and job completion work end to end.");
+  console.log("\nSMOKE TEST PASSED: transactions, receiving, cancelling, booking, job completion, ARC webhook, mid-job stalls, resequencing and the demo button work end to end.");
 };
 
 run()

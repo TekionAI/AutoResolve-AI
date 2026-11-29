@@ -17,7 +17,9 @@
 //    straight away, which looks for a faster alternative.
 //
 // A part found missing mid-job (task #20) puts the order back to
-// "Waiting for Parts", so case 1 covers it with no extra code.
+// "Waiting for Parts", so case 1 covers it. The technician's report also
+// calls triggerAgentForRepairOrder() so the plan is prepared at once,
+// without waiting for the next scan or the grace period.
 //
 // Settings (environment):
 //   STALL_WATCHER_ENABLED             default true; "false" switches it off
@@ -234,9 +236,27 @@ const resolveClearedStalls = async (now, overdueGraceMinutes = readConfig().over
 // Records the stall for one waiting order and, if nobody is working on it,
 // prepares the sourcing plan and tells the Manager and Service Advisor.
 // repairOrder must have requiredParts.part populated.
-const actOnWaitingRepairOrder = async (repairOrder, now) => {
+// Orders being acted on right now (scan, webhook, demo or a technician's
+// report), so two triggers at once never generate two plans for one order.
+const inFlight = new Set();
+
+// trigger only changes the wording of the stall message:
+//   "scan" (default) or "missing-part" (task #20: reported mid-job).
+const actOnWaitingRepairOrder = async (repairOrder, now, { trigger = "scan" } = {}) => {
   const result = { stallDetected: false, plansGenerated: 0 };
 
+  const orderKey = String(repairOrder._id);
+  if (inFlight.has(orderKey)) return result;
+  inFlight.add(orderKey);
+
+  try {
+    return await actOnWaitingRepairOrderUnguarded(repairOrder, now, trigger, result);
+  } finally {
+    inFlight.delete(orderKey);
+  }
+};
+
+const actOnWaitingRepairOrderUnguarded = async (repairOrder, now, trigger, result) => {
   const shortfall = await shortfallFor(repairOrder);
   if (shortfall.length === 0) return result; // everything held or on order
 
@@ -249,7 +269,10 @@ const actOnWaitingRepairOrder = async (repairOrder, now) => {
     key,
     detectedAt: now,
     shortParts: shortfall,
-    message: `${repairOrder.roNumber} has waited ${formatDuration(waitedMinutes)} for ${shortfall.length} part(s) with no sourcing plan.`,
+    message:
+      trigger === "missing-part"
+        ? `${repairOrder.roNumber} stalled mid-job: the technician reported ${shortfall.length} missing part(s).`
+        : `${repairOrder.roNumber} has waited ${formatDuration(waitedMinutes)} for ${shortfall.length} part(s) with no sourcing plan.`,
   });
   result.stallDetected = Boolean(event);
 
@@ -302,7 +325,8 @@ const handlePartsStalls = async (now, graceMinutes) => {
 
 // Runs the agent for one order straight away, without waiting for the
 // grace period (used when Tekion ARC sends a new order: task #32).
-const triggerAgentForRepairOrder = async (repairOrderId, now = new Date()) => {
+// options.trigger: see actOnWaitingRepairOrder ("missing-part" for task #20).
+const triggerAgentForRepairOrder = async (repairOrderId, now = new Date(), options = {}) => {
   const repairOrder = await RepairOrder.findById(repairOrderId).populate(
     "requiredParts.part"
   );
@@ -311,7 +335,7 @@ const triggerAgentForRepairOrder = async (repairOrderId, now = new Date()) => {
     return { stallDetected: false, plansGenerated: 0 };
   }
 
-  return actOnWaitingRepairOrder(repairOrder, now);
+  return actOnWaitingRepairOrder(repairOrder, now, options);
 };
 
 const handleOverdueDeliveries = async (now, overdueGraceMinutes) => {

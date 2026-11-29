@@ -18,6 +18,7 @@ import { scheduleService } from '../services/scheduleService';
 import { recommendationService } from '../services/recommendationService';
 import { repairOrderService } from '../services/repairOrderService';
 import Loading from '../components/common/Loading';
+import BeforeAfterGantt from '../components/scheduling/BeforeAfterGantt';
 import { useAuth } from '../context/AuthContext';
 
 const getArray = (response) => {
@@ -62,6 +63,7 @@ export default function Scheduling() {
   const [schedules, setSchedules] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [repairOrders, setRepairOrders] = useState([]);
+  const [serviceBays, setServiceBays] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [optimizing, setOptimizing] = useState(false);
@@ -77,12 +79,16 @@ export default function Scheduling() {
     }
 
     try {
-      const [scheduleRes, recommendationRes, repairOrderRes] =
+      const [scheduleRes, recommendationRes, repairOrderRes, bayRes] =
         await Promise.all([
           scheduleService.getSchedules(),
           recommendationService.getRecommendations(),
-          repairOrderService.getAll()
+          repairOrderService.getAll(),
+          // Bays for the before/after chart; the page still works without them.
+          scheduleService.getServiceBays().catch(() => null)
         ]);
+
+      setServiceBays(getArray(bayRes));
 
       setSchedules(getArray(scheduleRes));
 
@@ -404,6 +410,44 @@ export default function Scheduling() {
           )}
         </div>
 
+        {/* Task #25: the stalled order's own return booking */}
+        {(proposed.returnSlot?.proposedStart || proposed.returnSlot?.note) && (
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-400">
+              Then: {blockedRO?.roNumber || 'stalled order'} returns after its parts arrive
+            </p>
+
+            {proposed.returnSlot?.proposedStart ? (
+              <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-4">
+                <div>
+                  <p className="text-xs text-slate-500">Parts expected</p>
+                  <p className="text-slate-200">{formatDateTime(proposed.returnSlot.partsEta)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Return slot</p>
+                  <p className="text-slate-200">{formatDateTime(proposed.returnSlot.proposedStart)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Technician</p>
+                  <p className="text-slate-200">
+                    {proposed.returnSlot.technician?.name || 'Assigned'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Bay</p>
+                  <p className="text-slate-200">
+                    {proposed.returnSlot.serviceBay?.bayNumber || 'Assigned'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-300">
+                {proposed.returnSlot.note.charAt(0).toUpperCase() + proposed.returnSlot.note.slice(1)}.
+              </p>
+            )}
+          </div>
+        )}
+
         {mode === 'active' && (
           <div className="flex flex-wrap justify-end gap-3 border-t border-dark-700 pt-4">
             {item.status === 'Pending' && (
@@ -521,6 +565,14 @@ export default function Scheduling() {
           );
         })}
       </div>
+
+      {/* Task #29: before/after view of the resequenced schedule */}
+      <BeforeAfterGantt
+        schedules={schedules}
+        recommendations={activeRecommendations}
+        repairOrderMap={repairOrderMap}
+        bays={serviceBays}
+      />
 
       <section className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800 shadow-sm">
         <div className="border-b border-dark-700 p-5">

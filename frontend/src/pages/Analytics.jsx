@@ -26,6 +26,7 @@ import {
 import api from '../services/api';
 import StatCard from '../components/common/StatCard';
 import Loading from '../components/common/Loading';
+import LiveKpiTiles from '../components/common/LiveKpiTiles';
 
 const COLORS = ['#38bdf8', '#a78bfa', '#f59e0b', '#34d399', '#f87171'];
 
@@ -169,6 +170,9 @@ const Analytics = () => {
           {error}
         </div>
       )}
+
+      {/* Task #30: live, measured KPIs for today */}
+      <LiveKpiTiles />
 
       {/* KPI CARDS */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
