@@ -9,6 +9,10 @@ from typing import Dict, List, Optional, Tuple
 ALTERNATE_IF_ETA_OVER_HOURS = 24
 RECEIVING_BUFFER_HOURS = 0.5
 PRIORITY_ORDER = {"Urgent": 0, "High": 1, "Medium": 2, "Low": 3}
+# #27: below this fill rate a source gets a warning
+LOW_FILL_RATE = 0.8
+MIN_FILL_HISTORY = 3
+DEFAULT_LABOUR_RATE = 1500
 
 
 def option_key(option: dict) -> str:
@@ -29,6 +33,23 @@ def rank_options(options: List[dict], part_unit_price: float) -> List[dict]:
     return ranked
 
 
+def apply_fill_rates(options: List[dict], fill_rates: Dict[str, dict]) -> List[dict]:
+    """#27 phantom stock: count only the units a source is expected to really
+    deliver (listed x fill rate). Sources with little history keep their
+    listed quantity."""
+    adjusted = []
+    for o in options:
+        history = fill_rates.get(option_key(o))
+        listed = o["availableQuantity"]
+        o = {**o, "listedQuantity": listed, "fillRate": None, "fillOrders": 0}
+        if history and history["orders"] >= MIN_FILL_HISTORY:
+            o["fillRate"] = history["rate"]
+            o["fillOrders"] = history["orders"]
+            o["availableQuantity"] = int(listed * history["rate"])  # round down
+        adjusted.append(o)
+    return adjusted
+
+
 def greedy_allocation(ranked: List[dict], quantity: int) -> List[dict]:
     remaining, allocations = quantity, []
     for option in ranked:
@@ -41,11 +62,52 @@ def greedy_allocation(ranked: List[dict], quantity: int) -> List[dict]:
     return allocations
 
 
-def rules_decision(shortages: List[dict]) -> dict:
-    """Decide per short part: alternate part, sourced allocation, or wait."""
-    per_part = []
+STRATEGIES = {
+    # best overall score (delivery 50%, price 20%, reliability 30%)
+    "balanced": lambda o: -o.get("score", 0),
+    "cheapest": lambda o: (o["unitPrice"], o["etaHours"]),
+    "fastest": lambda o: (o["etaHours"], o["unitPrice"]),
+}
+
+
+def plan_variant(shortages: List[dict], strategy: str) -> dict:
+    """Allocate every short part with one strategy and total it up."""
+    parts, cost, eta, fulfilled, shortfall = [], 0.0, 0.0, 0, 0
     for s in shortages:
-        allocations = greedy_allocation(s["options"], s["shortfall"])
+        ordered = sorted(s["options"], key=STRATEGIES[strategy])
+        allocations = greedy_allocation(ordered, s["shortfall"])
+        by_key = {option_key(o): o for o in s["options"]}
+        got = sum(a["quantity"] for a in allocations)
+        cost += sum(by_key[a["key"]]["unitPrice"] * a["quantity"] for a in allocations)
+        eta = max([eta] + [by_key[a["key"]]["etaHours"] for a in allocations])
+        fulfilled += got
+        shortfall += s["shortfall"] - got
+        parts.append({"partId": s["partId"], "alternatePartId": None, "allocations": allocations})
+    return {
+        "strategy": strategy,
+        "parts": parts,
+        "cost": round(cost, 2),
+        "etaHours": round(eta, 1),
+        "fulfilled": fulfilled,
+        "shortfall": shortfall,
+    }
+
+
+def variant_total(variant: dict, labour_rate: float) -> float:
+    """#28: parts cost plus what the bay loses while the car waits."""
+    return variant["cost"] + variant["etaHours"] * labour_rate
+
+
+def rules_decision(shortages: List[dict], labour_rate: float = DEFAULT_LABOUR_RATE) -> dict:
+    """Pick the plan that covers the most units, then the lowest parts cost +
+    idle-bay cost (#28). Then, per part, prefer a warranty-safe alternate on
+    the shelf if sourcing falls short or takes over a day."""
+    variants = [plan_variant(shortages, name) for name in STRATEGIES]
+    best = min(variants, key=lambda v: (v["shortfall"], variant_total(v, labour_rate)))
+
+    per_part = []
+    for s, item in zip(shortages, best["parts"]):
+        allocations = item["allocations"]
         allocated = sum(a["quantity"] for a in allocations)
         by_key = {option_key(o): o for o in s["options"]}
         eta = max((by_key[a["key"]]["etaHours"] for a in allocations), default=None)
@@ -63,7 +125,82 @@ def rules_decision(shortages: List[dict]) -> dict:
         else:
             per_part.append({"partId": s["partId"], "alternatePartId": None, "allocations": allocations})
 
-    return {"parts": per_part}
+    return {"parts": per_part, "strategy": best["strategy"]}
+
+
+def _rupees(value: float) -> str:
+    return f"₹{value:,.0f}"
+
+
+def cost_comparison(shortages: List[dict], plan: dict, labour_rate: float) -> Optional[dict]:
+    """#28: how the chosen plan's speed and price compare with the cheapest
+    and fastest ways to source the same parts."""
+    if not plan["sources"] or plan["totals"]["shortfall"] > 0:
+        return None
+
+    sourced_ids = {src["partId"] for src in plan["sources"]}
+    sourced = [s for s in shortages if s["partId"] in sourced_ids]
+    cheapest = plan_variant(sourced, "cheapest")
+    fastest = plan_variant(sourced, "fastest")
+    chosen_cost = round(sum(src["estimatedCost"] for src in plan["sources"]), 2)
+    chosen_eta = plan["totals"]["etaHours"]
+
+    result = {
+        "labourRatePerHour": labour_rate,
+        "chosen": {"cost": chosen_cost, "etaHours": chosen_eta},
+        "cheapest": {"cost": cheapest["cost"], "etaHours": cheapest["etaHours"]},
+        "fastest": {"cost": fastest["cost"], "etaHours": fastest["etaHours"]},
+        "rushPremium": 0.0,
+        "idleHoursAvoided": 0.0,
+        "idleCostAvoided": 0.0,
+    }
+
+    if cheapest["shortfall"] == 0 and chosen_eta < cheapest["etaHours"] and chosen_cost > cheapest["cost"]:
+        premium = round(chosen_cost - cheapest["cost"], 2)
+        hours = round(cheapest["etaHours"] - chosen_eta, 1)
+        idle = round(hours * labour_rate, 2)
+        result.update(rushPremium=premium, idleHoursAvoided=hours, idleCostAvoided=idle)
+        verdict = "is worth it" if idle > premium else "costs more than it saves"
+        result["summary"] = (
+            f"Rush {_rupees(premium)} vs bay idle {hours:g}h = {_rupees(idle)} lost: paying for speed {verdict}."
+        )
+    elif fastest["shortfall"] == 0 and fastest["etaHours"] < chosen_eta:
+        premium = round(fastest["cost"] - chosen_cost, 2)
+        hours = round(chosen_eta - fastest["etaHours"], 1)
+        idle = round(hours * labour_rate, 2)
+        result.update(rushPremium=premium, idleHoursAvoided=hours, idleCostAvoided=idle)
+        if idle > premium:
+            result["summary"] = (
+                f"Rushing would cost {_rupees(premium)} more and save {hours:g}h of bay time ({_rupees(idle)}): "
+                f"the faster option would have been better."
+            )
+        else:
+            result["summary"] = (
+                f"Rushing would cost {_rupees(premium)} more to save {hours:g}h of bay time ({_rupees(idle)}): not worth it."
+            )
+    else:
+        result["summary"] = "This is already the cheapest and the fastest way to get the parts."
+    return result
+
+
+def fill_warnings(plan: dict, shortages: List[dict]) -> List[str]:
+    """#27: warn about chosen sources that often deliver short."""
+    options = {
+        (s["partId"], option_key(o)): o for s in shortages for o in s["options"]
+    }
+    warnings, seen = [], set()
+    for src in plan["sources"]:
+        key = f"{src['sourceType']}:{src['sourceId']}"
+        o = options.get((src["partId"], key))
+        if not o or o.get("fillRate") is None or o["fillRate"] >= LOW_FILL_RATE or key in seen:
+            continue
+        seen.add(key)
+        warnings.append(
+            f"{src['sourceName']} has delivered only {round(o['fillRate'] * 100)}% of ordered units "
+            f"over {o['fillOrders']} recent orders, so the plan counts {o['availableQuantity']} "
+            f"of the {o['listedQuantity']} they list."
+        )
+    return warnings
 
 
 def validate_decision(decision: dict, shortages: List[dict]) -> Tuple[bool, str]:
@@ -144,6 +281,7 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
                 "etaHours": o["etaHours"],
                 "estimatedCost": line_cost,
                 "score": o.get("score"),
+                "fillRate": o.get("fillRate"),
             })
             cost += line_cost
             eta = max(eta, o["etaHours"])
@@ -164,6 +302,8 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
         "alternatePart": alternate,
         "reschedule": None,
         "pullForward": None,
+        "costComparison": None,
+        "warnings": [],
         "totals": {
             "cost": round(cost, 2),
             "etaHours": round(eta, 1),
@@ -232,6 +372,9 @@ def rules_explanation(ro: dict, shortages: List[dict], plan: dict) -> str:
             )
         else:
             lines.append(f"Total ₹{t['cost']:,.0f}; everything arrives in about {_hours(t['etaHours'])}.")
+    if plan.get("costComparison") and plan["costComparison"].get("summary"):
+        lines.append(plan["costComparison"]["summary"])
+    lines.extend(plan.get("warnings") or [])
     if plan["reschedule"]:
         lines.append(f"Rebook the job for {plan['reschedule']['returnSlotLocal']}, once the parts are in.")
     if plan["pullForward"]:
