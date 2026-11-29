@@ -10,5 +10,9 @@ export const incomingStockService = {
       receivedQuantity,
       damagedQuantity,
       notes
-    })
+    }),
+
+  // #21: the supplier changed the ETA. Send delayHours or expectedAt.
+  updateEta: (id, { delayHours, expectedAt, reason = '' }) =>
+    api.patch(`/incoming-stock/${id}/eta`, { delayHours, expectedAt, reason })
 };

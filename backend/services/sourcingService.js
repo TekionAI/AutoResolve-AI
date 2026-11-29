@@ -2,6 +2,12 @@ const axios = require("axios");
 const Inventory = require("../models/Inventory");
 const VendorInventory = require("../models/VendorInventory");
 const Part = require("../models/Parts");
+const Dealership = require("../models/Dealership");
+const {
+  DEFAULT_RELIABILITY,
+  estimateTransferHours,
+  getSisterReliability,
+} = require("./sisterStoreService");
 
 const calculateJavaScriptScores = (options, requiredQuantity, partUnitPrice) => {
   const rankedOptions = options.map((option) => {
@@ -103,6 +109,14 @@ const findSourceOptions = async (
 
   const options = [];
 
+  // #26: sister-store ETA from distance, reliability from past transfers.
+  const destination = await Dealership.findById(dealershipId)
+    .select("location")
+    .lean();
+  const sisterReliability = await getSisterReliability(
+    sisterStock.map((stock) => stock.dealership._id)
+  );
+
   for (const stock of sisterStock) {
     const availableQuantity = Math.max(
       0,
@@ -118,8 +132,13 @@ const findSourceOptions = async (
       location: `${stock.dealership.location.city}, ${stock.dealership.location.state}`,
       availableQuantity,
       unitPrice: part.unitPrice,
-      estimatedDeliveryHours: 2,
-      reliabilityScore: 90,
+      estimatedDeliveryHours: estimateTransferHours(
+        stock.dealership.location,
+        destination?.location
+      ),
+      reliabilityScore:
+        sisterReliability.get(String(stock.dealership._id)) ??
+        DEFAULT_RELIABILITY,
     });
   }
 
