@@ -531,6 +531,38 @@ const run = async () => {
   );
 
   // ---------------------------------------------------------------------
+  console.log("\n[8c] Creating a repair order ignores system-owned fields...");
+  const sneakyCreate = await api("/repair-orders", {
+    method: "POST",
+    token,
+    body: JSON.stringify({
+      ...newRepairOrder("D", 1),
+      status: "In Progress",
+      isBlocked: false,
+      assignedTechnician: String(technician._id),
+      scheduledStart: new Date().toISOString(),
+      estimatedCompletion: new Date().toISOString(),
+    }),
+  });
+  const roD = sneakyCreate.body.data;
+  expect(
+    sneakyCreate.status === 201 &&
+      ["Ready for Service", "Waiting for Parts"].includes(roD?.status) &&
+      !roD?.assignedTechnician &&
+      !roD?.scheduledStart &&
+      !roD?.estimatedCompletion,
+    `status computed; technician and schedule ignored on create (${detail(sneakyCreate)})`
+  );
+
+  // Cancel it so its reservation does not affect the checks below.
+  const cancelD = await api(`/repair-orders/${roD._id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status: "Cancelled" }),
+  });
+  expect(cancelD.status === 200, "extra order cancelled again");
+
+  // ---------------------------------------------------------------------
   console.log("\n[9] Checking inventory records are consistent...");
   const allStock = await Inventory.find({ dealership: dealership._id });
   const consistent = allStock.every(
