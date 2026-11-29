@@ -47,6 +47,15 @@ const optimizeSchedule = async (req, res) => {
               proposedEnd: option.proposedEnd,
               technician: option.technician._id,
               serviceBay: option.serviceBay._id,
+              // Task #25: the stalled order's return booking (if any).
+              returnSlot: {
+                partsEta: option.returnSlot?.partsEta || null,
+                proposedStart: option.returnSlot?.proposedStart || null,
+                proposedEnd: option.returnSlot?.proposedEnd || null,
+                technician: option.returnSlot?.technician?._id || null,
+                serviceBay: option.returnSlot?.serviceBay?._id || null,
+                note: option.returnSlot?.note || "",
+              },
             },
             explanation: option.explanation,
             estimatedTimeSavedMinutes: 0,
@@ -68,6 +77,8 @@ const optimizeSchedule = async (req, res) => {
         { path: "proposedSchedule.technician" },
         { path: "proposedSchedule.serviceBay" },
         { path: "proposedSchedule.repairOrderToMoveForward" },
+        { path: "proposedSchedule.returnSlot.technician" },
+        { path: "proposedSchedule.returnSlot.serviceBay" },
       ]);
 
       savedRecommendations.push(populatedRecommendation);

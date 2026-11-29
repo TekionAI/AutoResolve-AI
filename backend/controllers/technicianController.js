@@ -6,6 +6,14 @@ const Technician = require("../models/Technician");
 const ServiceBay = require("../models/ServiceBay");
 const Part = require("../models/Parts");
 const { normalizeSkills } = require("../utils/skills");
+const Inventory = require("../models/Inventory");
+const {
+  freeQuantity,
+  heldFor,
+  notifyStaff,
+  requiredQuantityFor,
+} = require("../services/stockAllocationService");
+const { wakeForRepairOrder } = require("../services/stallWatcher");
 const {
   consumePartsForRepairOrder,
 } = require("../services/partConsumptionService");
@@ -365,7 +373,8 @@ const startMyJob = async (req, res) => {
       const now = new Date();
 
       schedule.status = "In Progress";
-      schedule.actualStart = now;
+      // A job paused for a missing part (task #20) keeps its first start.
+      schedule.actualStart = schedule.actualStart || now;
       await schedule.save({ session });
 
       repairOrder.status = "In Progress";
@@ -530,7 +539,231 @@ const completeMyJob = async (req, res) => {
   }
 };
 
+const httpError = (statusCode, message) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+// GET /api/technicians/me/parts
+// Just what a technician needs to pick a part: no prices or stock levels.
+const getMyPartsCatalogue = async (req, res) => {
+  try {
+    const parts = await Part.find({ isActive: true })
+      .select("name partNumber category")
+      .sort({ name: 1 });
+
+    return res.status(200).json({ success: true, data: parts });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// PATCH /api/technicians/me/jobs/:repairOrderId/missing-part
+// Body: { part, quantity, note }
+//
+// Task #20: the technician finds a part missing mid-job. In one transaction:
+//   - the part is added to the job's required parts;
+//   - any free stock on the shelf is reserved for it straight away;
+//   - if that covers it, work simply carries on;
+//   - otherwise the job STALLS: it goes back to "Waiting for Parts", its
+//     booking is paused ("Delayed", ending now so the time is freed), the
+//     technician and bay are released and the office is told.
+// After the transaction the stall watcher is woken for this job so the
+// sourcing plan is prepared at once. When the parts arrive the job becomes
+// Ready again and the technician resumes the same booking.
+const reportMissingPart = async (req, res) => {
+  const session = await mongoose.startSession();
+
+  try {
+    let result;
+
+    await session.withTransaction(async () => {
+      const partId = req.body.part;
+      const quantity = Number(req.body.quantity);
+      const note = String(req.body.note || "").trim().slice(0, 300);
+
+      if (!mongoose.Types.ObjectId.isValid(partId)) {
+        throw httpError(400, "Choose the part that is missing");
+      }
+
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
+        throw httpError(400, "Quantity must be a whole number from 1 to 100");
+      }
+
+      const technician = await Technician.findOne({
+        _id: req.user.technician,
+        dealership: req.user.dealership,
+        isActive: true,
+      }).session(session);
+
+      if (!technician) throw httpError(404, "Technician profile not found");
+
+      const repairOrder = await RepairOrder.findOne({
+        _id: req.params.repairOrderId,
+        assignedTechnician: technician._id,
+        dealership: req.user.dealership,
+      }).session(session);
+
+      if (!repairOrder) {
+        throw httpError(404, "Repair order not found or not assigned to you");
+      }
+
+      if (repairOrder.status !== "In Progress") {
+        throw httpError(400, "Missing parts can only be reported on a job in progress");
+      }
+
+      const schedule = await Schedule.findOne({
+        repairOrder: repairOrder._id,
+        technician: technician._id,
+        dealership: req.user.dealership,
+        status: "In Progress",
+      }).session(session);
+
+      if (!schedule) {
+        throw httpError(404, "No in-progress schedule found for this repair order");
+      }
+
+      const part = await Part.findOne({ _id: partId, isActive: true }).session(session);
+      if (!part) throw httpError(404, "Part not found");
+
+      // 1. Add it to the job (or raise the quantity if already listed).
+      const line = repairOrder.requiredParts.find(
+        (item) => String(item.part) === String(part._id)
+      );
+      if (line) {
+        line.requiredQuantity += quantity;
+      } else {
+        repairOrder.requiredParts.push({ part: part._id, requiredQuantity: quantity });
+      }
+
+      // 2. Reserve whatever is free on the shelf right now.
+      const inventory = await Inventory.findOne({
+        dealership: req.user.dealership,
+        part: part._id,
+      }).session(session);
+
+      const need =
+        requiredQuantityFor(repairOrder, part._id) - heldFor(inventory, repairOrder._id);
+      const reservedNow = Math.min(Math.max(0, need), freeQuantity(inventory));
+
+      if (reservedNow > 0) {
+        const existing = inventory.reservations.find(
+          (r) => String(r.repairOrder) === String(repairOrder._id)
+        );
+        if (existing) existing.quantity += reservedNow;
+        else inventory.reservations.push({ repairOrder: repairOrder._id, quantity: reservedNow });
+        inventory.reservedQuantity += reservedNow;
+        inventory.lastStockUpdate = new Date();
+        await inventory.save({ session });
+      }
+
+      const shortBy = Math.max(0, need - reservedNow);
+      const label = `${quantity} x ${part.name}`;
+
+      if (shortBy === 0) {
+        // In stock: no stall, keep working.
+        await repairOrder.save({ session });
+        result = {
+          stalled: false,
+          message: `${label} reserved from stock. Carry on with the job.`,
+          repairOrder,
+        };
+        return;
+      }
+
+      // 3. Not enough stock: the job stalls.
+      const now = new Date();
+
+      repairOrder.status = "Waiting for Parts";
+      repairOrder.isBlocked = true;
+      repairOrder.blockedReason =
+        `Missing part reported mid-job: ${label}` + (note ? ` (${note})` : "");
+      await repairOrder.save({ session });
+
+      // Pause the booking and end it now, so the rest of its time is free
+      // for other jobs. It is resumed (or rebooked) when the parts arrive.
+      schedule.status = "Delayed";
+      schedule.scheduledEnd = now > schedule.scheduledStart ? now : schedule.scheduledStart;
+      schedule.reschedulingReason = repairOrder.blockedReason;
+      await schedule.save({ session });
+
+      const otherActiveJobs = await Schedule.countDocuments({
+        technician: technician._id,
+        status: "In Progress",
+        _id: { $ne: schedule._id },
+      }).session(session);
+      technician.availabilityStatus = otherActiveJobs > 0 ? "Busy" : "Available";
+      await technician.save({ session });
+
+      const serviceBay = await ServiceBay.findOne({
+        _id: schedule.serviceBay,
+        dealership: req.user.dealership,
+      }).session(session);
+
+      if (serviceBay && serviceBay.status === "Occupied") {
+        const otherJobsInBay = await Schedule.countDocuments({
+          serviceBay: serviceBay._id,
+          status: "In Progress",
+          _id: { $ne: schedule._id },
+        }).session(session);
+        if (otherJobsInBay === 0) {
+          serviceBay.status = "Available";
+          await serviceBay.save({ session });
+        }
+      }
+
+      await notifyStaff(
+        req.user.dealership,
+        ["Manager", "Service Advisor"],
+        {
+          type: "PARTS_SHORTAGE",
+          title: "Job stalled: part missing",
+          message:
+            `${technician.name} paused ${repairOrder.roNumber}: ${label} missing` +
+            (reservedNow ? ` (${reservedNow} taken from stock, ${shortBy} still needed)` : "") +
+            (note ? `. Note: ${note}` : "") +
+            ". AutoResolve is preparing a sourcing plan.",
+          relatedEntity: { entityType: "RepairOrder", entityId: repairOrder._id },
+        },
+        session
+      );
+
+      result = {
+        stalled: true,
+        message:
+          `Job paused: ${shortBy} x ${part.name} still needed. ` +
+          "The office has been told and a sourcing plan is being prepared.",
+        repairOrder,
+        reservedFromStock: reservedNow,
+        stillNeeded: shortBy,
+      };
+    });
+
+    // Wake the agent now, after the commit. Not awaited: plan generation
+    // can take a moment and the technician should not wait for it.
+    if (result.stalled) {
+      wakeForRepairOrder(result.repairOrder._id).catch(() => {});
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+      data: { ...result, agentWoken: result.stalled },
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message,
+    });
+  } finally {
+    await session.endSession();
+  }
+};
+
 module.exports = {
+  getMyPartsCatalogue,
+  reportMissingPart,
   createTechnician,
   getAllTechnicians,
   updateTechnicianSkills,

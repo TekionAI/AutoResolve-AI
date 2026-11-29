@@ -9,8 +9,11 @@ import {
   Play,
   CheckCheck,
   CalendarDays,
-  Wrench
+  Wrench,
+  PackageX,
+  X
 } from 'lucide-react';
+import { toast } from 'react-toastify';
 
 import { technicianService } from '../services/technicianService';
 import Loading from '../components/common/Loading';
@@ -32,6 +35,53 @@ export default function TechnicianDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState('');
   const [error, setError] = useState('');
+  // Task #20: "Report missing part" form
+  const [missingFor, setMissingFor] = useState(null);
+  const [partsCatalogue, setPartsCatalogue] = useState([]);
+  const [missingForm, setMissingForm] = useState({ part: '', quantity: '1', note: '' });
+  const [reporting, setReporting] = useState(false);
+
+  const openMissingPart = async (job) => {
+    setMissingFor(job);
+    setMissingForm({ part: '', quantity: '1', note: '' });
+
+    if (partsCatalogue.length === 0) {
+      try {
+        const response = await technicianService.getPartsCatalogue();
+        setPartsCatalogue(response.data?.data || []);
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Unable to load parts.');
+      }
+    }
+  };
+
+  const submitMissingPart = async (event) => {
+    event.preventDefault();
+    if (!missingFor || !missingForm.part) return;
+
+    try {
+      setReporting(true);
+      const response = await technicianService.reportMissingPart(missingFor._id, {
+        part: missingForm.part,
+        quantity: Number(missingForm.quantity),
+        note: missingForm.note
+      });
+
+      if (response.data?.data?.stalled) {
+        toast.warn(response.data.message);
+      } else {
+        toast.success(response.data?.message || 'Part reserved.');
+      }
+
+      setMissingFor(null);
+      await fetchDashboard(true);
+      notifyDataChanged();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to report the missing part.');
+    } finally {
+      setReporting(false);
+    }
+  };
 
   const fetchDashboard = useCallback(async (showRefresh = false, showLoading = false) => {
     try {
@@ -401,6 +451,15 @@ export default function TechnicianDashboard() {
                       )}
 
                       {isInProgress && (
+                        <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          onClick={() => openMissingPart(job)}
+                          disabled={!!actionLoading}
+                          className="flex items-center gap-2 rounded-lg border border-amber-500/40 px-4 py-2 text-sm font-medium text-amber-300 transition-colors hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <PackageX size={16} />
+                          Report missing part
+                        </button>
                         <button
                           onClick={() => handleJobAction(job._id, 'complete')}
                           disabled={!!actionLoading}
@@ -411,6 +470,7 @@ export default function TechnicianDashboard() {
                             ? 'Completing...'
                             : 'Complete Job'}
                         </button>
+                        </div>
                       )}
 
                       {isCompleted && (
@@ -422,7 +482,9 @@ export default function TechnicianDashboard() {
 
                       {!isReady && !isInProgress && !isCompleted && (
                         <span className="text-sm text-slate-500">
-                          No action available
+                          {job.status === 'Waiting for Parts'
+                            ? 'Paused – waiting for parts'
+                            : 'No action available'}
                         </span>
                       )}
                     </div>
@@ -433,6 +495,85 @@ export default function TechnicianDashboard() {
           </div>
         )}
       </div>
+
+      {missingFor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <form
+            onSubmit={submitMissingPart}
+            className="w-full max-w-md rounded-xl border border-dark-700 bg-dark-800 p-6 shadow-2xl"
+          >
+            <div className="mb-5 flex items-start justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-white">Report missing part</h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  {missingFor.roNumber} · if it is not in stock the job is paused and
+                  the office is alerted
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMissingFor(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-dark-700 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <label className="mb-1 block text-sm text-slate-300">Part</label>
+            <select
+              value={missingForm.part}
+              onChange={(e) => setMissingForm((f) => ({ ...f, part: e.target.value }))}
+              required
+              className="mb-4 w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-500"
+            >
+              <option value="">Select the missing part</option>
+              {partsCatalogue.map((part) => (
+                <option key={part._id} value={part._id}>
+                  {part.name} ({part.partNumber}){part.category ? ` · ${part.category}` : ''}
+                </option>
+              ))}
+            </select>
+
+            <label className="mb-1 block text-sm text-slate-300">Quantity</label>
+            <input
+              type="number"
+              min="1"
+              max="100"
+              required
+              value={missingForm.quantity}
+              onChange={(e) => setMissingForm((f) => ({ ...f, quantity: e.target.value }))}
+              className="mb-4 w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-500"
+            />
+
+            <label className="mb-1 block text-sm text-slate-300">Note (optional)</label>
+            <input
+              type="text"
+              maxLength={300}
+              placeholder="e.g. Rear caliper seized, needs replacing"
+              value={missingForm.note}
+              onChange={(e) => setMissingForm((f) => ({ ...f, note: e.target.value }))}
+              className="mb-6 w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-500"
+            />
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setMissingFor(null)}
+                className="rounded-lg border border-dark-600 px-4 py-2 text-sm text-slate-300 hover:bg-dark-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={reporting || !missingForm.part}
+                className="rounded-lg bg-amber-500 px-5 py-2 text-sm font-semibold text-dark-900 hover:bg-amber-400 disabled:opacity-50"
+              >
+                {reporting ? 'Reporting...' : 'Report part'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

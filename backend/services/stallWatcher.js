@@ -13,7 +13,9 @@
 // stock: a person still approves every plan.
 //
 // A part found missing mid-job (task #20) puts the order back to
-// "Waiting for Parts", so case 1 covers it with no extra code.
+// "Waiting for Parts", so case 1 covers it. The technician's report also
+// calls wakeForRepairOrder(), which handles that one order immediately
+// instead of waiting for the next scan and the grace period.
 //
 // Settings (environment):
 //   STALL_WATCHER_ENABLED             default true; "false" switches it off
@@ -166,17 +168,20 @@ const resolveClearedStalls = async (now) => {
   return resolved;
 };
 
-const handlePartsStalls = async (now, graceMinutes) => {
-  const summary = { stallsDetected: 0, plansGenerated: 0 };
+// Jobs being handled right now (scan or wake), so the two never generate
+// plans for the same job at the same moment.
+const inFlight = new Set();
 
-  const waiting = await RepairOrder.find({
-    status: "Waiting for Parts",
-    updatedAt: { $lte: new Date(now.getTime() - graceMinutes * MINUTE_MS) },
-  }).populate("requiredParts.part");
+// Handles one waiting job: opens the stall and prepares the sourcing plan.
+// `trigger` changes only the wording of the stall message.
+const handleRepairOrderStall = async (repairOrder, now, summary, trigger = "scan") => {
+  const roKey = String(repairOrder._id);
+  if (inFlight.has(roKey)) return;
+  inFlight.add(roKey);
 
-  for (const repairOrder of waiting) {
+  try {
     const shortfall = await shortfallFor(repairOrder);
-    if (shortfall.length === 0) continue; // everything held or on order
+    if (shortfall.length === 0) return; // everything held or on order
 
     const key = `PARTS_SHORT:${repairOrder._id}`;
     const waitedMinutes = minutesBetween(repairOrder.updatedAt, now);
@@ -187,7 +192,10 @@ const handlePartsStalls = async (now, graceMinutes) => {
       key,
       detectedAt: now,
       shortParts: shortfall,
-      message: `${repairOrder.roNumber} has waited ${formatDuration(waitedMinutes)} for ${shortfall.length} part(s) with no sourcing plan.`,
+      message:
+        trigger === "missing-part"
+          ? `${repairOrder.roNumber} stalled mid-job: the technician reported ${shortfall.length} missing part(s).`
+          : `${repairOrder.roNumber} has waited ${formatDuration(waitedMinutes)} for ${shortfall.length} part(s) with no sourcing plan.`,
     });
     if (event) summary.stallsDetected += 1;
 
@@ -197,10 +205,10 @@ const handlePartsStalls = async (now, graceMinutes) => {
       recommendationType: "Parts Sourcing",
       status: { $in: ["Pending", "Approved"] },
     });
-    if (hasActivePlan) continue;
+    if (hasActivePlan) return;
 
     const plans = await generateRecommendationsForRepairOrder(repairOrder);
-    if (plans.length === 0) continue;
+    if (plans.length === 0) return;
 
     summary.plansGenerated += plans.length;
     await StallEvent.updateOne(
@@ -217,6 +225,41 @@ const handlePartsStalls = async (now, graceMinutes) => {
         : `${repairOrder.roNumber} is stuck waiting for parts and no sister store or vendor has stock right now. Consider an alternative part or rescheduling.`,
       relatedEntity: { entityType: "RepairOrder", entityId: repairOrder._id },
     });
+  } finally {
+    inFlight.delete(roKey);
+  }
+};
+
+const handlePartsStalls = async (now, graceMinutes) => {
+  const summary = { stallsDetected: 0, plansGenerated: 0 };
+
+  const waiting = await RepairOrder.find({
+    status: "Waiting for Parts",
+    updatedAt: { $lte: new Date(now.getTime() - graceMinutes * MINUTE_MS) },
+  }).populate("requiredParts.part");
+
+  for (const repairOrder of waiting) {
+    await handleRepairOrderStall(repairOrder, now, summary);
+  }
+
+  return summary;
+};
+
+// Task #20: wake the agent for one job right away (no grace period, no
+// waiting for the next scan). Safe to call repeatedly; never throws.
+const wakeForRepairOrder = async (repairOrderId, { trigger = "missing-part", now = new Date() } = {}) => {
+  const summary = { stallsDetected: 0, plansGenerated: 0 };
+
+  try {
+    const repairOrder = await RepairOrder.findById(repairOrderId).populate(
+      "requiredParts.part"
+    );
+
+    if (repairOrder && repairOrder.status === "Waiting for Parts") {
+      await handleRepairOrderStall(repairOrder, now, summary, trigger);
+    }
+  } catch (error) {
+    console.error("Stall watcher wake failed:", error.message);
   }
 
   return summary;
@@ -322,6 +365,7 @@ module.exports = {
   formatDuration,
   minutesBetween,
   scanOnce,
+  wakeForRepairOrder,
   startStallWatcher,
   stopStallWatcher,
 };
