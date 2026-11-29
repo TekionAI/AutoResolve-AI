@@ -1,14 +1,22 @@
+
 import logging
 import os
 import secrets
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger("uvicorn.error")
 
+class UTF8JSONResponse(JSONResponse):
+    # Declare the charset so clients like Windows PowerShell show ₹ correctly
+    media_type = "application/json; charset=utf-8"
+
+
 app = FastAPI(
+    default_response_class=UTF8JSONResponse,
     title="AutoResolveAI Decision Engine",
     description="AI-powered parts sourcing and service scheduling",
     version="1.0.0"
@@ -183,6 +191,41 @@ def rank_sourcing_options(request: SourcingRequest):
             status_code=500,
             detail="Internal error while ranking sourcing options"
         )
+
+
+# ---------------------------------------------------------------------------
+# #22: LangGraph agent. Read-only: proposes a plan, the backend applies it.
+# ---------------------------------------------------------------------------
+class AgentRequest(BaseModel):
+    # Database id or RO number (e.g. "RO-DEMO-1009")
+    repairOrderId: str = Field(min_length=3, max_length=64)
+    dealershipId: Optional[str] = None
+    trigger: Literal[
+        "ro_created_short", "part_added_mid_job", "eta_slip", "manual"
+    ] = "manual"
+
+
+@api.post("/agent/resolve")
+def agent_resolve(request: AgentRequest):
+    # Imported here so the sourcing endpoint keeps working even if the
+    # agent's extra packages (pymongo, langgraph) are missing
+    try:
+        from agent.db import AgentNotConfigured, get_db
+        from agent.graph import AgentInputError, run_agent
+        from agent.tools import AgentTools
+    except ImportError:
+        logger.exception("Agent packages missing")
+        raise HTTPException(status_code=503, detail="Agent is not installed on this service")
+
+    try:
+        return run_agent(request.model_dump(), AgentTools(get_db()))
+    except AgentNotConfigured:
+        raise HTTPException(status_code=503, detail="Agent is not configured (MONGODB_URI missing)")
+    except AgentInputError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    except Exception:
+        logger.exception("Agent run failed")
+        raise HTTPException(status_code=500, detail="Agent failed to build a plan")
 
 
 # Register protected routes (keep this after all @api routes)
