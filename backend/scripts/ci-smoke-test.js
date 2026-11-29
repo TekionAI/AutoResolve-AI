@@ -38,6 +38,8 @@ const VendorInventory = require("../models/VendorInventory");
 const Recommendation = require("../models/Recommendation");
 const IncomingStock = require("../models/IncomingStock");
 const Notification = require("../models/Notification");
+const StallEvent = require("../models/StallEvent");
+const { scanOnce } = require("../services/stallWatcher");
 
 const API_URL = process.env.SMOKE_API_URL || "http://127.0.0.1:5000/api";
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -225,6 +227,44 @@ const run = async () => {
   );
 
   // ---------------------------------------------------------------------
+  console.log("\n[2c] The stall watcher spots the short order and prepares a plan...");
+  // Scans are run directly with a clock in the future, so the test does
+  // not have to wait out the watcher's grace period.
+  const watcherConfig = {
+    enabled: true,
+    intervalSeconds: 30,
+    graceMinutes: 1,
+    overdueGraceMinutes: 30,
+  };
+  const inMinutes = (minutes) => new Date(Date.now() + minutes * 60000);
+  const partsStallKey = `PARTS_SHORT:${roB._id}`;
+
+  const firstScan = await scanOnce({ now: inMinutes(5), config: watcherConfig });
+  expect(
+    await StallEvent.exists({ key: partsStallKey, status: "Open" }),
+    `stall recorded for the short order (${JSON.stringify(firstScan)})`
+  );
+  expect(
+    await Recommendation.exists({ repairOrder: roB._id, status: "Pending" }),
+    "the watcher generated a sourcing plan by itself"
+  );
+  expect(
+    (await Notification.countDocuments({
+      type: "SOURCING_RECOMMENDATION",
+      "relatedEntity.entityId": roB._id,
+    })) >= 1,
+    "the manager is told the plan is ready"
+  );
+
+  const notificationsBefore = await Notification.countDocuments({ dealership: dealership._id });
+  await scanOnce({ now: inMinutes(6), config: watcherConfig });
+  expect(
+    (await StallEvent.countDocuments({ key: partsStallKey, status: "Open" })) === 1 &&
+      (await Notification.countDocuments({ dealership: dealership._id })) === notificationsBefore,
+    "a second scan repeats no stall and no alert"
+  );
+
+  // ---------------------------------------------------------------------
   console.log("\n[3] Creating a Receiver and a Technician with skills...");
   const receiverEmail = `ci-receiver-${runId.toLowerCase()}@autoresolve.test`;
   const techEmail = `ci-tech-${runId.toLowerCase()}@autoresolve.test`;
@@ -353,6 +393,23 @@ const run = async () => {
   );
 
   // ---------------------------------------------------------------------
+  console.log("\n[4b] The watcher closes the stall and flags a late delivery...");
+  // The vendor promised 24 h; look again 26 h from now.
+  const lateScan = await scanOnce({ now: inMinutes(26 * 60), config: watcherConfig });
+  expect(
+    !(await StallEvent.exists({ key: partsStallKey, status: "Open" })),
+    "the parts stall is resolved once the parts are on order"
+  );
+  expect(
+    await StallEvent.exists({ key: `DELIVERY_OVERDUE:${incoming._id}`, status: "Open" }),
+    `the late delivery is flagged (${JSON.stringify(lateScan)})`
+  );
+  expect(
+    (await Notification.countDocuments({ type: "DELIVERY_OVERDUE", dealership: dealership._id })) >= 1,
+    "the manager and receiver are alerted about the late delivery"
+  );
+
+  // ---------------------------------------------------------------------
   console.log("\n[5] Receiver checks the delivery in...");
   const list = await api("/incoming-stock", { token: receiverToken });
   expect(
@@ -412,6 +469,14 @@ const run = async () => {
   expect(
     (await RepairOrder.findById(roB._id)).status === "Waiting for Parts",
     "1 unit short because of the damage, so still Waiting for Parts"
+  );
+
+  // ---------------------------------------------------------------------
+  console.log("\n[5b] The late-delivery alert closes once the stock is in...");
+  await scanOnce({ now: new Date(), config: watcherConfig });
+  expect(
+    !(await StallEvent.exists({ key: `DELIVERY_OVERDUE:${incoming._id}`, status: "Open" })),
+    "the overdue-delivery stall is resolved after receiving"
   );
 
   // ---------------------------------------------------------------------

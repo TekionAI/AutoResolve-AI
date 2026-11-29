@@ -87,6 +87,8 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+const { startStallWatcher } = require("./services/stallWatcher");
+
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
@@ -96,6 +98,9 @@ const startServer = async () => {
     console.log(`AutoResolve AI Backend running on port ${PORT}`);
     console.log(`CORS allowed origins: ${allowedOrigins.join(", ")}`);
   });
+
+  // #19: watches for stalled jobs and overdue deliveries in the background
+  startStallWatcher();
 };
 
 startServer();
