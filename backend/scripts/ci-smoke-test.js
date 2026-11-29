@@ -486,6 +486,51 @@ const run = async () => {
   );
 
   // ---------------------------------------------------------------------
+  console.log("\n[8b] Editing a repair order only touches safe fields...");
+  const roCBefore = await RepairOrder.findById(roC._id);
+
+  const editStatus = await api(`/repair-orders/${roC._id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status: "Ready for Service", isBlocked: false }),
+  });
+  expect(editStatus.status === 400, "status cannot be changed by a plain edit");
+
+  const editParts = await api(`/repair-orders/${roC._id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ requiredParts: [], isBlocked: false }),
+  });
+  expect(
+    editParts.status === 400,
+    "required parts and blocking cannot be changed by a plain edit"
+  );
+
+  const editSafe = await api(`/repair-orders/${roC._id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({
+      priority: "Urgent",
+      customer: { phone: "8888888888" },
+    }),
+  });
+  expect(
+    editSafe.status === 200 &&
+      editSafe.body.data?.priority === "Urgent" &&
+      editSafe.body.data?.customer?.phone === "8888888888" &&
+      editSafe.body.data?.customer?.name === roCBefore.customer.name,
+    `priority and phone edited, customer name kept (${detail(editSafe)})`
+  );
+
+  const roCAfter = await RepairOrder.findById(roC._id);
+  expect(
+    roCAfter.status === roCBefore.status &&
+      roCAfter.isBlocked === roCBefore.isBlocked &&
+      roCAfter.requiredParts.length === roCBefore.requiredParts.length,
+    "status, blocking and parts unchanged by edits"
+  );
+
+  // ---------------------------------------------------------------------
   console.log("\n[9] Checking inventory records are consistent...");
   const allStock = await Inventory.find({ dealership: dealership._id });
   const consistent = allStock.every(
