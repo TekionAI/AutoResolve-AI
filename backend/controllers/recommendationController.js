@@ -60,6 +60,8 @@ const getAllRecommendations = async (req, res) => {
       .populate("proposedSchedule.technician")
       .populate("proposedSchedule.serviceBay")
       .populate("proposedSchedule.repairOrderToMoveForward")
+      .populate("proposedSchedule.returnSlot.technician")
+      .populate("proposedSchedule.returnSlot.serviceBay")
       .sort({ createdAt: -1 });
 
     return res.status(200).json({

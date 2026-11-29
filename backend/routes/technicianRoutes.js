@@ -4,6 +4,8 @@ const express = require("express");
 const {
   createTechnician,
   getAllTechnicians,
+  getMyPartsCatalogue,
+  reportMissingPart,
   updateTechnicianSkills,
   getSkillOptions,
   getTechniciansByDealership,
@@ -54,6 +56,20 @@ router.patch(
   protect,
   authorize("Technician"),
   startMyJob
+);
+
+router.get(
+  "/me/parts",
+  protect,
+  authorize("Technician"),
+  getMyPartsCatalogue
+);
+
+router.patch(
+  "/me/jobs/:repairOrderId/missing-part",
+  protect,
+  authorize("Technician"),
+  reportMissingPart
 );
 
 router.patch(
