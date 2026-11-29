@@ -504,4 +504,8 @@ module.exports = {
   getAllRepairOrders,
   getRepairOrderById,
   updateRepairOrder,
+  // Exported for unit tests (tests/repairOrderInput.test.js).
+  pickNewRepairOrderInput,
+  flattenUpdate,
+  EDITABLE_PATHS,
 };

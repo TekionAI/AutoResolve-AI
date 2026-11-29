@@ -65,10 +65,22 @@ jobs:
         run: node --check server.js
         working-directory: backend
 
-      # 8. Validate Python syntax
+           # 8. Validate Python syntax
       - name: Validate AI Service Syntax
         run: python -m py_compile main.py
         working-directory: ai-service
+
+      # 8b. Backend unit tests
+      - name: Run Backend Unit Tests
+        run: npm test
+        working-directory: backend
+
+      # 8c. AI service unit tests
+      - name: Run AI Service Unit Tests
+        run: python -m unittest discover -s tests -t . -v
+        working-directory: ai-service
+
+      # 9. Run frontend lint
 
       # 9. Run frontend lint
       - name: Run Frontend Lint
