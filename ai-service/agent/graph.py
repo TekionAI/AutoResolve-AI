@@ -103,18 +103,34 @@ def load_context(state: AgentState) -> dict:
 def check_inventory(state: AgentState) -> dict:
     tools, ro, dealership = state["tools"], state["ro"], state["dealership"]
     trace, shortages = [], []
+    # #24: when the backend sends its own count (it also knows what's on order), use it
+    overrides = {
+        str(o["partId"]): o for o in (state["request"].get("shortages") or [])
+    }
+    fill_rates = None  # #27: loaded once, only if something is short
 
     for part in ro["requiredParts"]:
         started = clock.perf_counter()
-        local = tools.check_local_stock(ro["dealershipId"], part["partId"], ro["id"])
-        # Same formula as the backend: required - already reserved for this RO - free local stock
-        shortfall = max(
-            0, part["requiredQuantity"] - local["reservedForThisRO"] - local["available"]
-        )
+        override = overrides.get(part["partId"])
+        if override is not None:
+            local = {
+                "available": int(override.get("localAvailable", 0)),
+                "reservedForThisRO": int(override.get("reservedForThisRO", 0)),
+            }
+            shortfall = int(override["shortfall"])
+            on_order = int(override.get("onOrder", 0))
+            on_order_text = f", on order {on_order}" if on_order else ""
+        else:
+            local = tools.check_local_stock(ro["dealershipId"], part["partId"], ro["id"])
+            # Same formula as the backend: required - already reserved for this RO - free local stock
+            shortfall = max(
+                0, part["requiredQuantity"] - local["reservedForThisRO"] - local["available"]
+            )
+            on_order_text = ""
         trace.append(_step(
             "check_local_stock",
-            f"{part['name']}: need {part['requiredQuantity']}, reserved {local['reservedForThisRO']}, "
-            f"free here {local['available']} -> short {shortfall}",
+            f"{part['name']}: need {part['requiredQuantity']}, reserved {local['reservedForThisRO']}"
+            f"{on_order_text}, free here {local['available']} -> short {shortfall}",
             started,
         ))
         if shortfall == 0:
@@ -137,12 +153,23 @@ def check_inventory(state: AgentState) -> dict:
             started,
         ))
 
+        if fill_rates is None:
+            started = clock.perf_counter()
+            fill_rates = tools.get_fill_rates()
+            low = [k for k, v in fill_rates.items() if v["orders"] >= planner.MIN_FILL_HISTORY and v["rate"] < planner.LOW_FILL_RATE]
+            trace.append(_step(
+                "check_fill_history",
+                f"Delivery history for {len(fill_rates)} source(s); {len(low)} often deliver short",
+                started,
+            ))
+        options = planner.apply_fill_rates(sisters + vendors, fill_rates)
+
         shortages.append({
             **part,
             "localAvailable": local["available"],
             "reservedForThisRO": local["reservedForThisRO"],
             "shortfall": shortfall,
-            "options": planner.rank_options(sisters + vendors, part["unitPrice"]),
+            "options": planner.rank_options(options, part["unitPrice"]),
             "alternates": [],
         })
 
@@ -171,14 +198,19 @@ def check_alternates(state: AgentState) -> dict:
     return {"shortages": updated, "trace": trace}
 
 
+def _labour_rate(state: AgentState) -> float:
+    return float(state["dealership"].get("labourRatePerHour") or planner.DEFAULT_LABOUR_RATE)
+
+
 def decide(state: AgentState) -> dict:
     shortages = state["shortages"]
     provider = llm_provider()
+    labour_rate = _labour_rate(state)
 
     if provider:
         started = clock.perf_counter()
         try:
-            decision = llm_decide(state["ro"], shortages)
+            decision = llm_decide(state["ro"], shortages, labour_rate)
             ok, reason = planner.validate_decision(decision, shortages)
             if ok:
                 return {
@@ -190,7 +222,7 @@ def decide(state: AgentState) -> dict:
         except Exception as error:  # network, key, quota, bad output...
             logger.warning("Agent LLM step failed: %s", error)
             note = "LLM unavailable; used rules instead"
-        decision = planner.rules_decision(shortages)
+        decision = planner.rules_decision(shortages, labour_rate)
         return {
             "decision": decision,
             "mode": "rules",
@@ -199,16 +231,23 @@ def decide(state: AgentState) -> dict:
         }
 
     started = clock.perf_counter()
+    decision = planner.rules_decision(shortages, labour_rate)
     return {
-        "decision": planner.rules_decision(shortages),
+        "decision": decision,
         "mode": "rules",
-        "trace": [_step("rules_decide", "Ranked by delivery 50%, price 20%, reliability 30%", started)],
+        "trace": [_step(
+            "rules_decide",
+            f"Compared balanced, cheapest and fastest plans at ₹{labour_rate:,.0f}/h idle bay; chose {decision['strategy']}",
+            started,
+        )],
     }
 
 
 def schedule(state: AgentState) -> dict:
     tools, ro, dealership = state["tools"], state["ro"], state["dealership"]
     plan = planner.assemble_plan(state["shortages"], state["decision"])
+    plan["costComparison"] = planner.cost_comparison(state["shortages"], plan, _labour_rate(state))  # #28
+    plan["warnings"] = planner.fill_warnings(plan, state["shortages"])  # #27
     trace = []
     now = state.get("now") or datetime.now(timezone.utc)
 
@@ -272,7 +311,7 @@ def draft_message(state: AgentState) -> dict:
 
     if state.get("mode") == "llm":
         d = state["decision"]
-        extra = []
+        extra = list(plan.get("warnings") or [])
         if plan["reschedule"]:
             extra.append(f"Return slot: {plan['reschedule']['returnSlotLocal']}.")
         if plan["pullForward"]:
@@ -297,6 +336,7 @@ def finalize(state: AgentState) -> dict:
         plan = {
             "action": "none", "sources": [], "alternatePart": None,
             "reschedule": None, "pullForward": None,
+            "costComparison": None, "warnings": [],
             "totals": {"cost": 0, "etaHours": 0, "fulfilledQuantity": 0, "shortfall": 0},
         }
         explanation = f"{ro['roNumber']} has every part it needs; nothing to do."
@@ -318,6 +358,17 @@ def finalize(state: AgentState) -> dict:
         "customerMessage": {"channel": "sms", "to": ro["customer"].get("phone"), "text": sms} if sms else None,
         "trace": trace,
         "confidence": confidence,
+        # Every option the tools found, per short part (the Decision Centre lists them)
+        "shortParts": [
+            {
+                "partId": sp["partId"],
+                "name": sp["name"],
+                "shortfall": sp["shortfall"],
+                "options": sp["options"],
+                "alternates": sp.get("alternates", []),
+            }
+            for sp in (state.get("shortages") or [])
+        ],
     }
     if state.get("llmNote"):
         result["note"] = state["llmNote"]

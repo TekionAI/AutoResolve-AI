@@ -1,0 +1,258 @@
+// #24: asks the LangGraph agent (ai-service, task #22) for a plan and saves it
+// as Pending recommendations, one per short part, in the same shape the
+// formula path uses, so Approve / Apply keep working unchanged.
+//
+// Switched on with AGENT_ENABLED=true. recommendationService falls back to
+// the formula if anything here throws (agent down, slow, bad answer).
+
+const axios = require("axios");
+const Recommendation = require("../models/Recommendation");
+
+const AGENT_TRIGGERS = ["ro_created_short", "part_added_mid_job", "eta_slip", "manual"];
+
+const agentEnabled = () =>
+  String(process.env.AGENT_ENABLED || "").toLowerCase() === "true";
+
+const aiServiceUrl = () =>
+  (process.env.AI_SERVICE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+
+// Gemini can take ~10s; leave room for its own 45s limit plus the tools
+const agentTimeoutMs = () => Number(process.env.AGENT_TIMEOUT_MS) || 60000;
+
+const idOf = (value) => String(value?._id || value);
+
+const callAgent = async (body) => {
+  const response = await axios.post(
+    `${aiServiceUrl()}/api/v1/agent/resolve`,
+    body,
+    {
+      timeout: agentTimeoutMs(),
+      headers: process.env.AI_SERVICE_KEY
+        ? { "X-Service-Key": process.env.AI_SERVICE_KEY }
+        : {},
+    }
+  );
+
+  const data = response.data;
+  if (!data?.success || !data.plan) {
+    throw new Error("Agent returned no plan");
+  }
+  return data;
+};
+
+const toSource = (source) => ({
+  sourceType: source.sourceType,
+  dealership: source.sourceType === "Sister Dealership" ? source.sourceId : null,
+  vendor: source.sourceType === "Vendor" ? source.sourceId : null,
+  sourceName: source.sourceName || "",
+  location: source.location || "",
+});
+
+// Builds the Recommendation fields for one short part from the agent's answer.
+// Exported for tests.
+const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) => {
+  const plan = agentResult.plan;
+  const partId = idOf(shortage.part);
+
+  const partSources = (plan.sources || []).filter((s) => String(s.partId) === partId);
+  const proposedSources = partSources.map((s) => ({
+    ...toSource(s),
+    quantity: s.quantity,
+    unitPrice: s.unitPrice,
+    estimatedDeliveryHours: s.etaHours,
+    estimatedCost: s.estimatedCost,
+    score: s.score || 0,
+  }));
+
+  const best = proposedSources[0];
+  const proposedSource = best
+    ? {
+        sourceType: best.sourceType,
+        dealership: best.dealership,
+        vendor: best.vendor,
+        quantity: best.quantity,
+        estimatedDeliveryHours: best.estimatedDeliveryHours,
+        estimatedCost: best.estimatedCost,
+      }
+    : {
+        sourceType: null,
+        dealership: null,
+        vendor: null,
+        quantity: 0,
+        estimatedDeliveryHours: null,
+        estimatedCost: null,
+      };
+
+  const allocated = new Map(
+    partSources.map((s) => [`${s.sourceType}:${s.sourceId}`, s.quantity])
+  );
+  const shortPart = (agentResult.shortParts || []).find((p) => String(p.partId) === partId);
+  const sourcingOptions = (shortPart?.options || []).map((o) => ({
+    ...toSource(o),
+    availableQuantity: o.availableQuantity,
+    quantity: allocated.get(`${o.sourceType}:${o.sourceId}`) || 0,
+    unitPrice: o.unitPrice,
+    estimatedDeliveryHours: o.etaHours,
+    reliabilityScore: o.reliabilityScore,
+    score: o.score || 0,
+    canFulfilEntireQuantity: o.availableQuantity >= shortage.shortageQuantity,
+    fillRate: o.fillRate ?? null,
+    listedQuantity: o.listedQuantity ?? o.availableQuantity,
+  }));
+
+  const alt =
+    plan.alternatePart && String(plan.alternatePart.forPartId) === partId
+      ? plan.alternatePart
+      : null;
+
+  const allocatedQuantity = proposedSources.reduce((t, s) => t + s.quantity, 0);
+  const totalCost = proposedSources.reduce((t, s) => t + (s.estimatedCost || 0), 0);
+  const listPrice = Number(shortage.part?.unitPrice || 0);
+
+  // The agent's return slot and pull-forward apply to the whole job
+  const reschedule = plan.reschedule;
+  const maxEta = proposedSources.reduce(
+    (m, s) => Math.max(m, Number(s.estimatedDeliveryHours) || 0),
+    0
+  );
+
+  return {
+    recommendationType: "Parts Sourcing",
+    shortageDetails: {
+      part: shortage.part._id || shortage.part,
+      requiredQuantity: shortage.shortageQuantity,
+      availableQuantity: shortage.localAvailableQuantity,
+    },
+    sourcingOptions,
+    proposedSource,
+    proposedSources,
+    proposedSchedule: {
+      repairOrderToMoveForward: plan.pullForward?.repairOrderId || null,
+      proposedStart: null,
+      proposedEnd: null,
+      technician: null,
+      serviceBay: null,
+      returnSlot: reschedule
+        ? {
+            partsEta: maxEta ? new Date(now.getTime() + maxEta * 3600000) : null,
+            proposedStart: reschedule.returnSlotStart,
+            proposedEnd: reschedule.returnSlotEnd,
+            technician: reschedule.technicianId,
+            serviceBay: reschedule.serviceBayId,
+            note: reschedule.reason || "",
+          }
+        : {
+            partsEta: null,
+            proposedStart: null,
+            proposedEnd: null,
+            technician: null,
+            serviceBay: null,
+            note: alt
+              ? "Alternate part is on the shelf: no new booking needed"
+              : "",
+          },
+    },
+    explanation: agentResult.explanation,
+    estimatedCostSaved: Math.max(0, listPrice * allocatedQuantity - totalCost),
+    status: "Pending",
+    generatedBy: "agent",
+    agent: {
+      mode: agentResult.mode || null,
+      trigger: agentResult.trigger || null,
+      confidence: agentResult.confidence ?? null,
+      note: agentResult.note || null,
+      action: plan.action || null,
+      costComparison: plan.costComparison || null,
+      warnings: plan.warnings || [],
+      trace: (agentResult.trace || []).map((t) => ({
+        step: t.step,
+        tool: t.tool,
+        summary: t.summary,
+        ms: t.ms,
+      })),
+    },
+    customerMessage: agentResult.customerMessage
+      ? {
+          channel: agentResult.customerMessage.channel || "sms",
+          to: agentResult.customerMessage.to || null,
+          text: agentResult.customerMessage.text || null,
+        }
+      : {},
+    alternatePart: alt
+      ? {
+          part: alt.partId,
+          partNumber: alt.partNumber,
+          name: alt.name,
+          relation: alt.relation || null,
+          warrantySafe: Boolean(alt.warrantySafe),
+          quantity: alt.quantity || shortage.shortageQuantity,
+        }
+      : {},
+  };
+};
+
+// repairOrder must have requiredParts.part populated.
+// shortageFor(item) -> the shared shortage calculation from recommendationService.
+const generateAgentRecommendations = async (repairOrder, { trigger, shortageFor }) => {
+  const shortages = [];
+  for (const item of repairOrder.requiredParts) {
+    const shortage = await shortageFor(item);
+    if (shortage.shortageQuantity > 0) shortages.push(shortage);
+  }
+
+  // Nothing short: same result as the formula, no agent call needed
+  if (shortages.length === 0) return [];
+
+  const agentResult = await callAgent({
+    repairOrderId: String(repairOrder._id),
+    dealershipId: String(repairOrder.dealership),
+    trigger: AGENT_TRIGGERS.includes(trigger) ? trigger : "manual",
+    shortages: shortages.map((s) => ({
+      partId: idOf(s.part),
+      shortfall: s.shortageQuantity,
+      localAvailable: s.localAvailableQuantity,
+      reservedForThisRO: s.alreadyReservedQuantity,
+      onOrder: s.onOrderQuantity,
+    })),
+  });
+
+  // Keep the caller's trigger name (e.g. "scan" from the stall watcher)
+  agentResult.trigger = trigger || agentResult.trigger;
+
+  const now = new Date();
+  const saved = [];
+  for (const shortage of shortages) {
+    const data = buildRecommendationData({ agentResult, shortage, now });
+
+    const recommendation = await Recommendation.findOneAndUpdate(
+      {
+        repairOrder: repairOrder._id,
+        recommendationType: "Parts Sourcing",
+        "shortageDetails.part": data.shortageDetails.part,
+        status: "Pending",
+      },
+      {
+        $set: data,
+        $setOnInsert: { repairOrder: repairOrder._id },
+      },
+      {
+        returnDocument: "after",
+        upsert: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      }
+    );
+    saved.push(recommendation);
+  }
+
+  console.log(
+    `Agent plan saved for ${repairOrder.roNumber}: ${agentResult.plan.action} (${agentResult.mode})`
+  );
+  return saved;
+};
+
+module.exports = {
+  agentEnabled,
+  generateAgentRecommendations,
+  buildRecommendationData,
+};
