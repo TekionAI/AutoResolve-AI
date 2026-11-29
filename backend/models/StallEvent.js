@@ -23,7 +23,7 @@ const stallEventSchema = new mongoose.Schema(
     },
     reason: {
       type: String,
-      enum: ["PARTS_SHORT", "DELIVERY_OVERDUE"],
+      enum: ["PARTS_SHORT", "DELIVERY_OVERDUE", "DELIVERY_DELAYED"],
       required: true,
     },
     // Identifies the stall, e.g. "PARTS_SHORT:<repairOrderId>".

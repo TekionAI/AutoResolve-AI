@@ -57,21 +57,21 @@ const DEALERSHIPS = [
     key: "central",
     name: "AutoResolve Pune Central",
     dealershipCode: "DEMO-PNQ-C",
-    location: { city: "Pune", state: "Maharashtra", address: "Baner Road, Pune" },
+    location: { city: "Pune", state: "Maharashtra", address: "Baner Road, Pune", coordinates: { lat: 18.559, lng: 73.7868 } },
     contactNumber: "020-4000-1000",
   },
   {
     key: "east",
     name: "AutoResolve Pune East",
     dealershipCode: "DEMO-PNQ-E",
-    location: { city: "Pune", state: "Maharashtra", address: "Kharadi, Pune" },
+    location: { city: "Pune", state: "Maharashtra", address: "Kharadi, Pune", coordinates: { lat: 18.5515, lng: 73.9348 } },
     contactNumber: "020-4000-2000",
   },
   {
     key: "mumbai",
     name: "AutoResolve Mumbai West",
     dealershipCode: "DEMO-BOM-W",
-    location: { city: "Mumbai", state: "Maharashtra", address: "Andheri West, Mumbai" },
+    location: { city: "Mumbai", state: "Maharashtra", address: "Andheri West, Mumbai", coordinates: { lat: 19.1364, lng: 72.8296 } },
     contactNumber: "022-4000-3000",
   },
 ];
@@ -220,10 +220,22 @@ const atTime = (day, hhmm) => {
   return day.set({ hour, minute, second: 0, millisecond: 0 });
 };
 
-const buildDemoData = ({ day, passwordHash = "seed-password-hash" }) => {
+// keepIds: ids to reuse on a re-run, so people stay logged in and pages
+// that remember the store's id keep working (#33):
+//   { dealerships: Map(dealershipCode -> _id), users: Map(email -> _id) }
+const buildDemoData = ({
+  day,
+  passwordHash = "seed-password-hash",
+  keepIds = {},
+}) => {
   const dealerships = DEALERSHIPS.map(({ key, ...fields }) => ({
     key,
-    doc: { _id: newId(), ...fields, timeZone: TIME_ZONE, weeklyOffs: [7] },
+    doc: {
+      _id: keepIds.dealerships?.get(fields.dealershipCode) || newId(),
+      ...fields,
+      timeZone: TIME_ZONE,
+      weeklyOffs: [7],
+    },
   }));
   const dealershipId = Object.fromEntries(dealerships.map((d) => [d.key, d.doc._id]));
   const central = dealershipId.central;
@@ -292,7 +304,7 @@ const buildDemoData = ({ day, passwordHash = "seed-password-hash" }) => {
   const techByKey = Object.fromEntries(technicians.map((t) => [t.key, t.doc]));
 
   const userFor = (name, role, email, technician = null) => ({
-    _id: newId(),
+    _id: keepIds.users?.get(email) || newId(),
     name,
     email,
     password: passwordHash,
@@ -450,6 +462,23 @@ const buildDemoData = ({ day, passwordHash = "seed-password-hash" }) => {
 // Database writer
 // ---------------------------------------------------------------------------
 
+const DEMO_EMAIL_PATTERN = new RegExp(`@${EMAIL_DOMAIN.replace(".", "\\.")}$`);
+
+// Ids of the demo stores and demo logins that already exist.
+const findKeepIds = async () => {
+  const [dealerships, users] = await Promise.all([
+    Dealership.find({ dealershipCode: { $regex: `^${DEMO_PREFIX}` } }).select("_id dealershipCode"),
+    User.find({ email: DEMO_EMAIL_PATTERN }).select("_id email"),
+  ]);
+
+  return {
+    dealerships: new Map(dealerships.map((d) => [d.dealershipCode, d._id])),
+    users: new Map(users.map((u) => [u.email, u._id])),
+  };
+};
+
+// Removes the demo data. The demo stores and demo logins are kept (they
+// are overwritten in place by insertDemoData with the same ids).
 const wipeDemoData = async () => {
   const dealerships = await Dealership.find({
     dealershipCode: { $regex: `^${DEMO_PREFIX}` },
@@ -488,9 +517,8 @@ const wipeDemoData = async () => {
     VendorInventory.deleteMany({
       $or: [{ vendor: { $in: vendorIds } }, { part: { $in: partIds } }],
     }),
-    User.deleteMany({
-      $or: [inDemoStores, { email: { $regex: `@${EMAIL_DOMAIN.replace(".", "\\.")}$` } }],
-    }),
+    // Other accounts at the demo stores go; demo logins are kept.
+    User.deleteMany({ ...inDemoStores, email: { $not: DEMO_EMAIL_PATTERN } }),
     Technician.deleteMany(inDemoStores),
     ServiceBay.deleteMany(inDemoStores),
   ]);
@@ -498,13 +526,18 @@ const wipeDemoData = async () => {
   await Promise.all([
     Vendor.deleteMany({ _id: { $in: vendorIds } }),
     Part.deleteMany({ _id: { $in: partIds } }),
-    Dealership.deleteMany({ _id: { $in: dealershipIds } }),
   ]);
 };
 
 const insertDemoData = async (data) => {
+  // Stores and logins are replaced in place (same ids); the rest is new.
+  const replaceById = (docs) =>
+    docs.map((doc) => ({
+      replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true },
+    }));
+
   // Parents first, so references always point at existing documents.
-  await Dealership.insertMany(data.dealerships);
+  await Dealership.bulkWrite(replaceById(data.dealerships));
   await Part.insertMany(data.parts);
   await Vendor.insertMany(data.vendors);
   await Promise.all([
@@ -513,10 +546,25 @@ const insertDemoData = async (data) => {
     ServiceBay.insertMany(data.bays),
     Technician.insertMany(data.technicians),
   ]);
-  await User.insertMany(data.users);
+  await User.bulkWrite(replaceById(data.users));
   await RepairOrder.insertMany(data.repairOrders);
   await Schedule.insertMany(data.schedules);
   await Notification.insertMany(data.notifications);
+};
+
+// Wipes and rebuilds the demo day. Needs an open database connection.
+// Used by `npm run seed` and by the Simulate stall button (#33).
+const runSeed = async ({ day = resolveDemoDay(), password = DEFAULT_PASSWORD } = {}) => {
+  const keepIds = await findKeepIds();
+  const data = buildDemoData({
+    day,
+    passwordHash: await bcrypt.hash(password, 10),
+    keepIds,
+  });
+
+  await wipeDemoData();
+  await insertDemoData(data);
+  return data;
 };
 
 const run = async () => {
@@ -541,16 +589,8 @@ const run = async () => {
   await mongoose.connect(uri);
   console.log(`Connected to ${mongoose.connection.host}. Demo day: ${day.toFormat("cccc, d LLL yyyy")}`);
 
-  const data = buildDemoData({
-    day,
-    passwordHash: await bcrypt.hash(password, 10),
-  });
-
-  console.log("Removing previous demo data...");
-  await wipeDemoData();
-
-  console.log("Inserting demo data...");
-  await insertDemoData(data);
+  console.log("Replacing the demo data...");
+  const data = await runSeed({ day, password });
 
   const count = (state) => data.repairOrders.filter((ro) => ro.status === state).length;
 
@@ -579,6 +619,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  DEMO_STORE_CODE: "DEMO-PNQ-C",
+  DEFAULT_PASSWORD,
+  runSeed,
   buildDemoData,
   resolveDemoDay,
   EMAIL_DOMAIN,

@@ -12,10 +12,14 @@
 // automatically when the cause clears. It never approves, orders or moves
 // stock: a person still approves every plan.
 //
+// 3. DELIVERY_DELAYED (task #21): a supplier pushes a delivery back. This
+//    is not found by scanning: the ETA endpoint calls respondToDeliverySlip
+//    straight away, which looks for a faster alternative.
+//
 // A part found missing mid-job (task #20) puts the order back to
 // "Waiting for Parts", so case 1 covers it. The technician's report also
-// calls wakeForRepairOrder(), which handles that one order immediately
-// instead of waiting for the next scan and the grace period.
+// calls triggerAgentForRepairOrder() so the plan is prepared at once,
+// without waiting for the next scan or the grace period.
 //
 // Settings (environment):
 //   STALL_WATCHER_ENABLED             default true; "false" switches it off
@@ -39,6 +43,8 @@ const {
 } = require("./recommendationService");
 
 const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const MAX_DELAY_HOURS = 720; // 30 days
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit tested in tests/stallWatcher.test.js)
@@ -92,6 +98,49 @@ const formatDuration = (minutes) => {
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 };
 
+const badRequest = (message) => {
+  const error = new Error(message);
+  error.statusCode = 400;
+  return error;
+};
+
+// New ETA for a delivery: either an explicit future time, or the current
+// ETA pushed back by delayHours (from now, if the ETA has already passed).
+const computeNewEta = ({ currentEta, now, delayHours, expectedAt }) => {
+  if (expectedAt !== undefined && expectedAt !== null && expectedAt !== "") {
+    const eta = new Date(expectedAt);
+
+    if (Number.isNaN(eta.getTime())) {
+      throw badRequest("expectedAt must be a valid date and time");
+    }
+    if (eta <= now) {
+      throw badRequest("The new expected time must be in the future");
+    }
+    return eta;
+  }
+
+  const hours = Number(delayHours);
+
+  if (!Number.isFinite(hours) || hours <= 0 || hours > MAX_DELAY_HOURS) {
+    throw badRequest(
+      `Give the delay in hours (more than 0, at most ${MAX_DELAY_HOURS}) or a new expected time`
+    );
+  }
+
+  const base =
+    currentEta && new Date(currentEta) > now ? new Date(currentEta) : now;
+  return new Date(base.getTime() + hours * HOUR_MS);
+};
+
+const formatEta = (date) =>
+  new Date(date).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
 // ---------------------------------------------------------------------------
 // Database work
 // ---------------------------------------------------------------------------
@@ -143,7 +192,7 @@ const resolveEvents = async (filter, now) =>
   ).modifiedCount;
 
 // Closes stalls whose cause has cleared. Returns how many were resolved.
-const resolveClearedStalls = async (now) => {
+const resolveClearedStalls = async (now, overdueGraceMinutes = readConfig().overdueGraceMinutes) => {
   let resolved = 0;
   const open = await StallEvent.find({ status: "Open" });
 
@@ -158,76 +207,103 @@ const resolveClearedStalls = async (now) => {
       if (!stillShort) resolved += await resolveEvents({ _id: event._id }, now);
     } else if (event.reason === "DELIVERY_OVERDUE") {
       const incoming = await IncomingStock.findById(event.incomingStock);
+      const stillOverdue =
+        incoming &&
+        OPEN_STATUSES.includes(incoming.status) &&
+        incoming.expectedAt &&
+        incoming.expectedAt <= new Date(now.getTime() - overdueGraceMinutes * MINUTE_MS);
 
-      if (!incoming || !OPEN_STATUSES.includes(incoming.status)) {
-        resolved += await resolveEvents({ _id: event._id }, now);
-      }
+      // Closed when it arrives, or when the supplier gives a new, later ETA.
+      if (!stillOverdue) resolved += await resolveEvents({ _id: event._id }, now);
+    } else if (event.reason === "DELIVERY_DELAYED") {
+      const incoming = await IncomingStock.findById(event.incomingStock);
+      const repairOrder = event.repairOrder
+        ? await RepairOrder.findById(event.repairOrder)
+        : null;
+      const stillMatters =
+        incoming &&
+        OPEN_STATUSES.includes(incoming.status) &&
+        repairOrder &&
+        repairOrder.status === "Waiting for Parts";
+
+      if (!stillMatters) resolved += await resolveEvents({ _id: event._id }, now);
     }
   }
 
   return resolved;
 };
 
-// Jobs being handled right now (scan or wake), so the two never generate
-// plans for the same job at the same moment.
+// Records the stall for one waiting order and, if nobody is working on it,
+// prepares the sourcing plan and tells the Manager and Service Advisor.
+// repairOrder must have requiredParts.part populated.
+// Orders being acted on right now (scan, webhook, demo or a technician's
+// report), so two triggers at once never generate two plans for one order.
 const inFlight = new Set();
 
-// Handles one waiting job: opens the stall and prepares the sourcing plan.
-// `trigger` changes only the wording of the stall message.
-const handleRepairOrderStall = async (repairOrder, now, summary, trigger = "scan") => {
-  const roKey = String(repairOrder._id);
-  if (inFlight.has(roKey)) return;
-  inFlight.add(roKey);
+// trigger only changes the wording of the stall message:
+//   "scan" (default) or "missing-part" (task #20: reported mid-job).
+const actOnWaitingRepairOrder = async (repairOrder, now, { trigger = "scan" } = {}) => {
+  const result = { stallDetected: false, plansGenerated: 0 };
+
+  const orderKey = String(repairOrder._id);
+  if (inFlight.has(orderKey)) return result;
+  inFlight.add(orderKey);
 
   try {
-    const shortfall = await shortfallFor(repairOrder);
-    if (shortfall.length === 0) return; // everything held or on order
-
-    const key = `PARTS_SHORT:${repairOrder._id}`;
-    const waitedMinutes = minutesBetween(repairOrder.updatedAt, now);
-    const event = await openEvent({
-      dealership: repairOrder.dealership,
-      repairOrder: repairOrder._id,
-      reason: "PARTS_SHORT",
-      key,
-      detectedAt: now,
-      shortParts: shortfall,
-      message:
-        trigger === "missing-part"
-          ? `${repairOrder.roNumber} stalled mid-job: the technician reported ${shortfall.length} missing part(s).`
-          : `${repairOrder.roNumber} has waited ${formatDuration(waitedMinutes)} for ${shortfall.length} part(s) with no sourcing plan.`,
-    });
-    if (event) summary.stallsDetected += 1;
-
-    // Someone (or an earlier scan) is already working on it.
-    const hasActivePlan = await Recommendation.exists({
-      repairOrder: repairOrder._id,
-      recommendationType: "Parts Sourcing",
-      status: { $in: ["Pending", "Approved"] },
-    });
-    if (hasActivePlan) return;
-
-    const plans = await generateRecommendationsForRepairOrder(repairOrder);
-    if (plans.length === 0) return;
-
-    summary.plansGenerated += plans.length;
-    await StallEvent.updateOne(
-      { key, status: "Open" },
-      { $addToSet: { recommendations: { $each: plans.map((p) => p._id) } } }
-    );
-
-    const coverable = plans.filter((p) => (p.proposedSources || []).length > 0);
-    await notifyStaff(repairOrder.dealership, ["Manager", "Service Advisor"], {
-      type: "SOURCING_RECOMMENDATION",
-      title: "Stall detected: sourcing plan ready",
-      message: coverable.length
-        ? `${repairOrder.roNumber} was stuck waiting for parts. AutoResolve prepared ${coverable.length} sourcing plan(s); review and approve them in the AI Decision Centre.`
-        : `${repairOrder.roNumber} is stuck waiting for parts and no sister store or vendor has stock right now. Consider an alternative part or rescheduling.`,
-      relatedEntity: { entityType: "RepairOrder", entityId: repairOrder._id },
-    });
+    return await actOnWaitingRepairOrderUnguarded(repairOrder, now, trigger, result);
   } finally {
-    inFlight.delete(roKey);
+    inFlight.delete(orderKey);
   }
+};
+
+const actOnWaitingRepairOrderUnguarded = async (repairOrder, now, trigger, result) => {
+  const shortfall = await shortfallFor(repairOrder);
+  if (shortfall.length === 0) return result; // everything held or on order
+
+  const key = `PARTS_SHORT:${repairOrder._id}`;
+  const waitedMinutes = Math.max(0, minutesBetween(repairOrder.updatedAt, now));
+  const event = await openEvent({
+    dealership: repairOrder.dealership,
+    repairOrder: repairOrder._id,
+    reason: "PARTS_SHORT",
+    key,
+    detectedAt: now,
+    shortParts: shortfall,
+    message:
+      trigger === "missing-part"
+        ? `${repairOrder.roNumber} stalled mid-job: the technician reported ${shortfall.length} missing part(s).`
+        : `${repairOrder.roNumber} has waited ${formatDuration(waitedMinutes)} for ${shortfall.length} part(s) with no sourcing plan.`,
+  });
+  result.stallDetected = Boolean(event);
+
+  // Someone (or an earlier scan) is already working on it.
+  const hasActivePlan = await Recommendation.exists({
+    repairOrder: repairOrder._id,
+    recommendationType: "Parts Sourcing",
+    status: { $in: ["Pending", "Approved"] },
+  });
+  if (hasActivePlan) return result;
+
+  const plans = await generateRecommendationsForRepairOrder(repairOrder);
+  if (plans.length === 0) return result;
+
+  result.plansGenerated = plans.length;
+  await StallEvent.updateOne(
+    { key, status: "Open" },
+    { $addToSet: { recommendations: { $each: plans.map((p) => p._id) } } }
+  );
+
+  const coverable = plans.filter((p) => (p.proposedSources || []).length > 0);
+  await notifyStaff(repairOrder.dealership, ["Manager", "Service Advisor"], {
+    type: "SOURCING_RECOMMENDATION",
+    title: "Stall detected: sourcing plan ready",
+    message: coverable.length
+      ? `${repairOrder.roNumber} was stuck waiting for parts. AutoResolve prepared ${coverable.length} sourcing plan(s); review and approve them in the AI Decision Centre.`
+      : `${repairOrder.roNumber} is stuck waiting for parts and no sister store or vendor has stock right now. Consider an alternative part or rescheduling.`,
+    relatedEntity: { entityType: "RepairOrder", entityId: repairOrder._id },
+  });
+
+  return result;
 };
 
 const handlePartsStalls = async (now, graceMinutes) => {
@@ -239,30 +315,27 @@ const handlePartsStalls = async (now, graceMinutes) => {
   }).populate("requiredParts.part");
 
   for (const repairOrder of waiting) {
-    await handleRepairOrderStall(repairOrder, now, summary);
+    const result = await actOnWaitingRepairOrder(repairOrder, now);
+    if (result.stallDetected) summary.stallsDetected += 1;
+    summary.plansGenerated += result.plansGenerated;
   }
 
   return summary;
 };
 
-// Task #20: wake the agent for one job right away (no grace period, no
-// waiting for the next scan). Safe to call repeatedly; never throws.
-const wakeForRepairOrder = async (repairOrderId, { trigger = "missing-part", now = new Date() } = {}) => {
-  const summary = { stallsDetected: 0, plansGenerated: 0 };
+// Runs the agent for one order straight away, without waiting for the
+// grace period (used when Tekion ARC sends a new order: task #32).
+// options.trigger: see actOnWaitingRepairOrder ("missing-part" for task #20).
+const triggerAgentForRepairOrder = async (repairOrderId, now = new Date(), options = {}) => {
+  const repairOrder = await RepairOrder.findById(repairOrderId).populate(
+    "requiredParts.part"
+  );
 
-  try {
-    const repairOrder = await RepairOrder.findById(repairOrderId).populate(
-      "requiredParts.part"
-    );
-
-    if (repairOrder && repairOrder.status === "Waiting for Parts") {
-      await handleRepairOrderStall(repairOrder, now, summary, trigger);
-    }
-  } catch (error) {
-    console.error("Stall watcher wake failed:", error.message);
+  if (!repairOrder || repairOrder.status !== "Waiting for Parts") {
+    return { stallDetected: false, plansGenerated: 0 };
   }
 
-  return summary;
+  return actOnWaitingRepairOrder(repairOrder, now, options);
 };
 
 const handleOverdueDeliveries = async (now, overdueGraceMinutes) => {
@@ -310,9 +383,113 @@ const handleOverdueDeliveries = async (now, overdueGraceMinutes) => {
   return overdueDetected;
 };
 
+// Called by the ETA endpoint as soon as a supplier delays a delivery.
+// incoming must have part and repairOrder populated. Looks for a faster
+// way to get the parts, treating the delayed delivery as not on its way.
+const respondToDeliverySlip = async ({
+  incoming,
+  previousEta,
+  newEta,
+  reason = "",
+  now = new Date(),
+}) => {
+  const partName = incoming.part?.name || "part";
+  const source = incoming.sourceName || incoming.sourceType;
+  const pushedBack = previousEta ? newEta > new Date(previousEta) : true;
+
+  if (!pushedBack) {
+    return {
+      action: "none",
+      summary: `ETA updated to ${formatEta(newEta)}. The delivery is now earlier, so nothing else changes.`,
+    };
+  }
+
+  const repairOrder = incoming.repairOrder
+    ? await RepairOrder.findById(incoming.repairOrder._id || incoming.repairOrder).populate(
+        "requiredParts.part"
+      )
+    : null;
+
+  const lateBy = formatDuration(
+    Math.max(1, minutesBetween(previousEta || now, newEta))
+  );
+  const delayText =
+    `${source} pushed the delivery of ${incoming.outstandingQuantity} x ${partName}` +
+    (repairOrder ? ` for ${repairOrder.roNumber}` : "") +
+    ` back by ${lateBy} (now ${formatEta(newEta)})` +
+    (reason ? `: ${reason}.` : ".");
+
+  // Only a job that is actually waiting on these parts needs a new plan.
+  if (!repairOrder || repairOrder.status !== "Waiting for Parts") {
+    await notifyStaff(incoming.dealership, ["Manager", "Receiver"], {
+      type: "DELIVERY_DELAYED",
+      title: "Delivery delayed",
+      message: delayText,
+      relatedEntity: { entityType: "IncomingStock", entityId: incoming._id },
+    });
+    return { action: "recorded", summary: `ETA updated to ${formatEta(newEta)}.` };
+  }
+
+  const key = `DELIVERY_DELAYED:${incoming._id}`;
+  const updated = await StallEvent.findOneAndUpdate(
+    { key, status: "Open" },
+    { $set: { message: delayText, detectedAt: now } },
+    { new: true }
+  );
+  if (!updated) {
+    await openEvent({
+      dealership: incoming.dealership,
+      repairOrder: repairOrder._id,
+      incomingStock: incoming._id,
+      reason: "DELIVERY_DELAYED",
+      key,
+      detectedAt: now,
+      message: delayText,
+    });
+  }
+
+  const plans = await generateRecommendationsForRepairOrder(repairOrder, {
+    ignoreIncomingStockIds: [incoming._id],
+  });
+
+  if (plans.length) {
+    await StallEvent.updateOne(
+      { key, status: "Open" },
+      { $addToSet: { recommendations: { $each: plans.map((p) => p._id) } } }
+    );
+  }
+
+  const sources = plans.flatMap((plan) => plan.proposedSources || []);
+  const alternativeHours = sources.length
+    ? Math.max(...sources.map((s) => Number(s.estimatedDeliveryHours) || 0))
+    : null;
+  const faster =
+    alternativeHours !== null &&
+    now.getTime() + alternativeHours * HOUR_MS < newEta.getTime();
+
+  const sourceList = [...new Set(sources.map((s) => s.sourceName).filter(Boolean))].join(", ");
+  const advice = faster
+    ? `AutoResolve found a faster option: ${sourceList} in about ${formatDuration(Math.round(alternativeHours * 60))}. Review it in the AI Decision Centre.`
+    : "No faster source is available right now, so the job stays on this delivery. Update the customer's ETA.";
+
+  await notifyStaff(incoming.dealership, ["Manager", "Service Advisor"], {
+    type: "DELIVERY_DELAYED",
+    title: faster ? "Delivery delayed: faster option found" : "Delivery delayed",
+    message: `${delayText} ${advice}`,
+    relatedEntity: { entityType: "RepairOrder", entityId: repairOrder._id },
+  });
+
+  return {
+    action: faster ? "alternative-proposed" : "no-faster-option",
+    plansGenerated: plans.length,
+    alternativeHours,
+    summary: `ETA updated to ${formatEta(newEta)}. ${advice}`,
+  };
+};
+
 // One full pass. Safe to call any time; repeated calls do not repeat alerts.
 const scanOnce = async ({ now = new Date(), config = readConfig() } = {}) => {
-  const resolved = await resolveClearedStalls(now);
+  const resolved = await resolveClearedStalls(now, config.overdueGraceMinutes);
   const parts = await handlePartsStalls(now, config.graceMinutes);
   const overdueDetected = await handleOverdueDeliveries(now, config.overdueGraceMinutes);
 
@@ -361,11 +538,14 @@ const stopStallWatcher = () => {
 
 module.exports = {
   readConfig,
+  computeNewEta,
+  formatEta,
+  respondToDeliverySlip,
+  triggerAgentForRepairOrder,
   computeShortfall,
   formatDuration,
   minutesBetween,
   scanOnce,
-  wakeForRepairOrder,
   startStallWatcher,
   stopStallWatcher,
 };

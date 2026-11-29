@@ -16,9 +16,9 @@
  *   6. cancelling: a cancelled job's parts go to the waiting job, which unblocks
  *   7. booking: two simultaneous bookings never overlap; double-click books once
  *   8. job: start marks the bay Occupied; complete deducts parts, frees the bay
- *  10. a technician reports a missing part mid-job: in-stock part is just
+ *  8e. a technician reports a missing part mid-job: in-stock part is just
  *      reserved; a missing one stalls the job and wakes the agent (#20)
- *  11. the optimiser pulls a ready job forward AND books the stalled job's
+ *  8f. the optimiser pulls a ready job forward AND books the stalled job's
  *      return after its part ETA; applying moves its paused booking (#25)
  *   9. inventory records are consistent at the end
  *
@@ -44,6 +44,8 @@ const IncomingStock = require("../models/IncomingStock");
 const Notification = require("../models/Notification");
 const StallEvent = require("../models/StallEvent");
 const { scanOnce } = require("../services/stallWatcher");
+const { signBody } = require("../services/arcWebhookService");
+const { runSeed, resolveDemoDay } = require("./seed");
 
 const API_URL = process.env.SMOKE_API_URL || "http://127.0.0.1:5000/api";
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -397,6 +399,51 @@ const run = async () => {
   );
 
   // ---------------------------------------------------------------------
+  console.log("\n[4c] The vendor delays the delivery; the agent reacts at once...");
+  const etaBefore = (await IncomingStock.findById(incoming._id)).expectedAt;
+
+  const techSlip = await api(`/incoming-stock/${incoming._id}/eta`, {
+    method: "PATCH",
+    token: techToken,
+    body: JSON.stringify({ delayHours: 1 }),
+  });
+  expect(techSlip.status === 403, "a Technician cannot change a delivery ETA");
+
+  const badSlip = await api(`/incoming-stock/${incoming._id}/eta`, {
+    method: "PATCH",
+    token: receiverToken,
+    body: JSON.stringify({ delayHours: 0 }),
+  });
+  expect(badSlip.status === 400, "a zero-hour delay is refused");
+
+  const slip = await api(`/incoming-stock/${incoming._id}/eta`, {
+    method: "PATCH",
+    token: receiverToken,
+    body: JSON.stringify({ delayHours: 1, reason: "Vendor truck breakdown" }),
+  });
+  expect(slip.status === 200, `the Receiver reports a 1-hour delay (${detail(slip)})`);
+
+  const slipped = await IncomingStock.findById(incoming._id);
+  expect(
+    slipped.expectedAt.getTime() - etaBefore.getTime() === 60 * 60 * 1000 &&
+      slipped.etaChanges.length === 1 &&
+      slipped.etaChanges[0].reason === "Vendor truck breakdown",
+    "the ETA moved back 1 hour and the change is recorded"
+  );
+  expect(
+    await StallEvent.exists({ key: `DELIVERY_DELAYED:${incoming._id}`, status: "Open" }),
+    "the delay is recorded as a stall"
+  );
+  expect(
+    (await Notification.countDocuments({ type: "DELIVERY_DELAYED", dealership: dealership._id })) >= 1,
+    "the manager and advisor are told about the delay"
+  );
+  expect(
+    await Recommendation.exists({ repairOrder: roB._id, status: "Pending" }),
+    `the agent prepared an alternative plan (${slip.body.data?.agent?.action})`
+  );
+
+  // ---------------------------------------------------------------------
   console.log("\n[4b] The watcher closes the stall and flags a late delivery...");
   // The vendor promised 24 h; look again 26 h from now.
   const lateScan = await scanOnce({ now: inMinutes(26 * 60), config: watcherConfig });
@@ -481,6 +528,10 @@ const run = async () => {
   expect(
     !(await StallEvent.exists({ key: `DELIVERY_OVERDUE:${incoming._id}`, status: "Open" })),
     "the overdue-delivery stall is resolved after receiving"
+  );
+  expect(
+    !(await StallEvent.exists({ key: `DELIVERY_DELAYED:${incoming._id}`, status: "Open" })),
+    "the delay stall is resolved after receiving"
   );
 
   // ---------------------------------------------------------------------
@@ -658,7 +709,115 @@ const run = async () => {
   expect(cancelD.status === 200, "extra order cancelled again");
 
   // ---------------------------------------------------------------------
-  console.log("\n[10] Technician reports a missing part mid-job (#20)...");
+  console.log("\n[8d] Tekion ARC sends a new repair order by webhook...");
+  const arcSecret = process.env.ARC_WEBHOOK_SECRET;
+  expect(Boolean(arcSecret), "ARC_WEBHOOK_SECRET is set in the backend");
+
+  // signature: undefined = sign correctly, null = send none, string = send as is
+  const sendArc = async (payload, signature) => {
+    const raw = JSON.stringify(payload);
+    const header =
+      signature === undefined ? signBody(raw, arcSecret) : signature;
+    const response = await fetch(`${API_URL}/webhooks/arc/repair-order`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(header ? { "X-ARC-Signature": header } : {}),
+      },
+      body: raw,
+    });
+    return { status: response.status, body: await response.json().catch(() => ({})) };
+  };
+
+  const arcRoNumber = `ARC-CI-${runId}`;
+  const arcEvent = {
+    eventId: `evt_ci_${runId}`,
+    eventType: "repair_order.created",
+    occurredAt: new Date().toISOString(),
+    dealer: { dealerCode: dealership.dealershipCode },
+    repairOrder: {
+      roNumber: arcRoNumber,
+      priority: "URGENT",
+      customer: { firstName: "Arc", lastName: "Customer", phone: "9999999998" },
+      vehicle: { make: "Mahindra", model: "XUV700", registrationNumber: `MH12ARC${runId}`, odometer: 1000 },
+      jobs: [{ operationName: "Brakes", estimatedMinutes: 60 }],
+      parts: [{ partNumber: part.partNumber, quantity: 50 }],
+    },
+  };
+
+  expect((await sendArc(arcEvent, null)).status === 401, "an unsigned webhook is refused");
+  expect(
+    (await sendArc(arcEvent, "sha256=0000")).status === 401,
+    "a webhook with a wrong signature is refused"
+  );
+
+  const arcCreate = await sendArc(arcEvent);
+  expect(
+    arcCreate.status === 201 &&
+      arcCreate.body.repairOrder?.status === "Waiting for Parts" &&
+      arcCreate.body.agent?.plansGenerated >= 1,
+    `ARC creates a short order and the agent plans at once (${detail(arcCreate)})`
+  );
+
+  const arcOrder = await RepairOrder.findOne({ roNumber: arcRoNumber });
+  expect(
+    arcOrder &&
+      arcOrder.priority === "Urgent" &&
+      arcOrder.customer.name === "Arc Customer" &&
+      String(arcOrder.dealership) === String(dealership._id),
+    "the ARC fields are mapped onto the repair order"
+  );
+  expect(
+    (await StallEvent.exists({ key: `PARTS_SHORT:${arcOrder._id}`, status: "Open" })) &&
+      (await Recommendation.exists({ repairOrder: arcOrder._id, status: "Pending" })),
+    "the stall is recorded and a sourcing plan is waiting for approval"
+  );
+
+  const arcReplay = await sendArc(arcEvent);
+  expect(
+    arcReplay.status === 200 &&
+      arcReplay.body.duplicate === true &&
+      (await RepairOrder.countDocuments({ roNumber: arcRoNumber })) === 1,
+    "a repeated delivery of the same event is ignored"
+  );
+
+  const arcUpdate = await sendArc({
+    ...arcEvent,
+    eventId: `evt_ci_${runId}_2`,
+    eventType: "repair_order.updated",
+    repairOrder: {
+      ...arcEvent.repairOrder,
+      priority: "LOW",
+      customer: { ...arcEvent.repairOrder.customer, phone: "9000000000" },
+      parts: [{ partNumber: part.partNumber, quantity: 1 }],
+    },
+  });
+  const arcUpdated = await RepairOrder.findById(arcOrder._id);
+  expect(
+    arcUpdate.status === 200 &&
+      arcUpdated.priority === "Low" &&
+      arcUpdated.customer.phone === "9000000000" &&
+      arcUpdated.requiredParts[0].requiredQuantity === 50,
+    `an ARC update changes safe fields only (${detail(arcUpdate)})`
+  );
+
+  const arcUnknownDealer = await sendArc({
+    ...arcEvent,
+    eventId: `evt_ci_${runId}_3`,
+    dealer: { dealerCode: "NO-SUCH-DEALER" },
+  });
+  expect(arcUnknownDealer.status === 422, "an unknown dealer code is refused");
+
+  // Release the ARC order's parts so the checks below see only the others.
+  const arcCancel = await api(`/repair-orders/${arcOrder._id}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ status: "Cancelled" }),
+  });
+  expect(arcCancel.status === 200, "the ARC order can be cancelled again");
+
+  // ---------------------------------------------------------------------
+  console.log("\n[8e] Technician reports a missing part mid-job (#20)...");
   // RO-C is Ready with a booking later on; move it to now and start it.
   const schedCNow = new Date(Date.now() - 60 * 1000);
   await Schedule.updateOne(
@@ -736,7 +895,7 @@ const run = async () => {
   );
 
   // ---------------------------------------------------------------------
-  console.log("\n[11] Optimiser resequences: pull forward + book the return (#25)...");
+  console.log("\n[8f] Optimiser resequences: pull forward + book the return (#25)...");
   // The 2 discs are ordered and due in 26 hours.
   const discEta = new Date(Date.now() + 26 * 60 * 60000);
   await IncomingStock.create({
@@ -827,7 +986,72 @@ const run = async () => {
   );
   expect(consistent, "reserved = sum of reservations, never more than stock");
 
-  console.log("\nSMOKE TEST PASSED: transactions, receiving, cancelling, booking, job completion, mid-job stalls and resequencing work end to end.");
+  // ---------------------------------------------------------------------
+  console.log("\n[10] The Simulate stall demo button...");
+  const demoLogin = await api("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email: "manager@autoresolve.demo", password: "Demo@1234" }),
+  });
+
+  // The demo manager only exists once the seed has run; seed it first.
+  if (demoLogin.status !== 200) {
+    await runSeed({ day: resolveDemoDay() });
+  }
+  const demoToken =
+    demoLogin.status === 200
+      ? demoLogin.body.token
+      : (
+          await api("/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ email: "manager@autoresolve.demo", password: "Demo@1234" }),
+          })
+        ).body.token;
+  expect(Boolean(demoToken), "the demo manager can log in");
+
+  const demoStatus = await api("/demo/status", { token: demoToken });
+  expect(demoStatus.body.data?.canSimulate === true, "the demo manager sees the button");
+  expect(
+    (await api("/demo/status", { token })).body.data?.canSimulate === false,
+    "a manager of another store does not"
+  );
+  expect(
+    (await api("/demo/simulate-stall", { method: "POST", token, body: "{}" })).status === 403,
+    "a manager of another store cannot simulate a stall"
+  );
+
+  const demoManagerBefore = await User.findOne({ email: "manager@autoresolve.demo" });
+  const simulated = await api("/demo/simulate-stall", {
+    method: "POST",
+    token: demoToken,
+    body: JSON.stringify({ reset: true }),
+  });
+  expect(
+    simulated.status === 201 &&
+      simulated.body.data?.repairOrder?.roNumber === "RO-DEMO-2001" &&
+      simulated.body.data?.repairOrder?.status === "Waiting for Parts" &&
+      simulated.body.data?.agent?.plansGenerated >= 1,
+    `one click resets the day and opens a stall the agent plans for (${detail(simulated)})`
+  );
+
+  const demoManagerAfter = await User.findOne({ email: "manager@autoresolve.demo" });
+  expect(
+    String(demoManagerAfter._id) === String(demoManagerBefore._id) &&
+      (await api("/demo/status", { token: demoToken })).status === 200,
+    "the manager stays logged in through the reset"
+  );
+
+  const simulatedAgain = await api("/demo/simulate-stall", {
+    method: "POST",
+    token: demoToken,
+    body: JSON.stringify({ reset: false }),
+  });
+  expect(
+    simulatedAgain.status === 201 &&
+      simulatedAgain.body.data?.repairOrder?.roNumber === "RO-DEMO-2002",
+    "a second click without reset opens the next scripted order"
+  );
+
+  console.log("\nSMOKE TEST PASSED: transactions, receiving, cancelling, booking, job completion, ARC webhook, mid-job stalls, resequencing and the demo button work end to end.");
 };
 
 run()

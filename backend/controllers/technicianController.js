@@ -13,7 +13,7 @@ const {
   notifyStaff,
   requiredQuantityFor,
 } = require("../services/stockAllocationService");
-const { wakeForRepairOrder } = require("../services/stallWatcher");
+const { triggerAgentForRepairOrder } = require("../services/stallWatcher");
 const {
   consumePartsForRepairOrder,
 } = require("../services/partConsumptionService");
@@ -743,7 +743,9 @@ const reportMissingPart = async (req, res) => {
     // Wake the agent now, after the commit. Not awaited: plan generation
     // can take a moment and the technician should not wait for it.
     if (result.stalled) {
-      wakeForRepairOrder(result.repairOrder._id).catch(() => {});
+      triggerAgentForRepairOrder(result.repairOrder._id, new Date(), {
+        trigger: "missing-part",
+      }).catch((error) => console.error("Agent trigger failed:", error.message));
     }
 
     return res.status(200).json({
