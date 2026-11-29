@@ -30,6 +30,7 @@ const notificationSchema = new mongoose.Schema(
         "INCOMING_STOCK",
         "STOCK_RECEIVED",
         "DELIVERY_DAMAGED",
+        "DELIVERY_OVERDUE",
         "GENERAL",
       ],
       default: "GENERAL",
