@@ -349,24 +349,81 @@ const cancelRepairOrder = async (req, res) => {
   }
 };
 
+// Fields a Manager or Service Advisor may change with a plain edit.
+// Everything else (status, isBlocked, requiredParts, reservations,
+// technician, bay, schedule) is owned by its own workflow: sourcing,
+// receiving, scheduling, technician jobs and cancelling. Editing those
+// directly would let inventory and the order drift out of sync.
+const EDITABLE_PATHS = new Set([
+  "priority",
+  "customer.name",
+  "customer.phone",
+  "vehicle.make",
+  "vehicle.model",
+  "vehicle.registrationNumber",
+  "vehicle.mileage",
+]);
+
+// { customer: { phone: "1" } } -> [["customer.phone", "1"]]
+const flattenUpdate = (value, prefix = "") =>
+  Object.entries(value || {}).flatMap(([key, item]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+
+    return item !== null &&
+      typeof item === "object" &&
+      !Array.isArray(item) &&
+      !(item instanceof Date)
+      ? flattenUpdate(item, path)
+      : [[path, item]];
+  });
+
 const updateRepairOrder = async (req, res) => {
   try {
-    const updateData = { ...req.body };
+    const { status, ...fields } = req.body || {};
 
-    // Prevent changing the repair order's dealership or ID.
-    delete updateData.dealership;
-    delete updateData._id;
+    // Status only changes through its own actions. The one status change
+    // allowed here is cancelling, which releases the order's parts.
+    if (status !== undefined) {
+      if (status === "Cancelled" && Object.keys(fields).length === 0) {
+        return cancelRepairOrder(req, res);
+      }
 
-    if (updateData.status === "Cancelled") {
-      return cancelRepairOrder(req, res);
+      return res.status(400).json({
+        success: false,
+        message:
+          status === "Cancelled"
+            ? "Cancel a repair order on its own, without other changes"
+            : "Status cannot be edited directly. It changes through sourcing, receiving, scheduling and the technician's job actions.",
+      });
     }
 
+    const updates = flattenUpdate(fields);
+    const notAllowed = updates
+      .map(([path]) => path)
+      .filter((path) => !EDITABLE_PATHS.has(path));
+
+    if (notAllowed.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `These fields cannot be edited: ${notAllowed.join(", ")}`,
+      });
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Nothing to update",
+      });
+    }
+
+    // $set with dotted paths changes only the given sub-fields, so editing
+    // customer.phone keeps customer.name.
     const repairOrder = await RepairOrder.findOneAndUpdate(
       {
         _id: req.params.id,
         dealership: req.user.dealership,
       },
-      updateData,
+      { $set: Object.fromEntries(updates) },
       {
         new: true,
         runValidators: true,
