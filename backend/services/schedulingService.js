@@ -41,6 +41,8 @@ const hasOverlap = (start, end, bookings) => {
 };
 
 const DEFAULT_TIME_ZONE = "Asia/Kolkata";
+const SEARCH_DAYS = 14; // how far ahead the slot finder looks
+const ACTIVE_BOOKING_STATUSES = ["Scheduled", "In Progress", "Delayed"];
 const DEFAULT_WEEKLY_OFFS = [7]; // luxon weekday: 7 = Sunday
 
 const parseTime = (time) => {
@@ -127,7 +129,7 @@ const findAvailableSlot = (
   // "Today" means today at the dealership, not on the server.
   const today = DateTime.fromJSDate(now, { zone: timeZone }).startOf("day");
 
-  for (let dayOffset = 0; dayOffset < 14; dayOffset++) {
+  for (let dayOffset = 0; dayOffset < SEARCH_DAYS; dayOffset++) {
     const day = today.plus({ days: dayOffset });
 
     if (weeklyOffs.includes(day.weekday)) {
@@ -203,7 +205,16 @@ const findAvailableSlot = (
   return null;
 };
 
-const findBestSchedule = async (repairOrder, session = null) => {
+// options (task #25, all optional; defaults keep the normal behaviour):
+//   notBefore      earliest allowed start, e.g. when a missing part arrives
+//   extraBookings  proposed-but-not-saved bookings to avoid
+//                  [{ technician, serviceBay, scheduledStart, scheduledEnd }]
+//   ignoreScheduleIds  bookings to leave out (e.g. the job's own paused one)
+const findBestSchedule = async (
+  repairOrder,
+  session = null,
+  { notBefore = null, extraBookings = [], ignoreScheduleIds = [] } = {}
+) => {
   const dealershipId =
     repairOrder.dealership?._id || repairOrder.dealership;
 
@@ -243,47 +254,82 @@ const findBestSchedule = async (repairOrder, session = null) => {
     isActive: true,
   }).session(session);
 
+  // Work out who and what can do this job first; skills and bay services
+  // are already in memory, so this costs no queries.
+  const eligibleTechnicians = technicians
+    .map((technician) => ({
+      technician,
+      skillMatchCount: countMatchingSkills(
+        technician.skills || [],
+        requiredServices
+      ),
+    }))
+    .filter((item) => item.skillMatchCount > 0);
+
+  const eligibleBays = serviceBays.filter((bay) =>
+    matchesCapability(bay.supportedServices || [], requiredServices)
+  );
+
+  if (eligibleTechnicians.length === 0 || eligibleBays.length === 0) {
+    return null;
+  }
+
+  // ONE query for every booking that could clash, instead of two queries
+  // per technician x bay pair. A new slot starts at or after "now" and
+  // within the 14-day search window, so bookings that already ended or
+  // start after the window can never overlap and are not loaded.
+  const realNow = new Date();
+  const now =
+    notBefore && new Date(notBefore) > realNow ? new Date(notBefore) : realNow;
+  const windowEnd = new Date(now.getTime() + (SEARCH_DAYS + 1) * 24 * 3600000);
+
+  const bookings = await Schedule.find({
+    dealership: dealershipId,
+    status: { $in: ACTIVE_BOOKING_STATUSES },
+    scheduledEnd: { $gt: now },
+    scheduledStart: { $lt: windowEnd },
+    ...(ignoreScheduleIds.length ? { _id: { $nin: ignoreScheduleIds } } : {}),
+    $or: [
+      { technician: { $in: eligibleTechnicians.map((t) => t.technician._id) } },
+      { serviceBay: { $in: eligibleBays.map((bay) => bay._id) } },
+    ],
+  })
+    .select("technician serviceBay scheduledStart scheduledEnd")
+    .lean()
+    .session(session);
+
+  // Group in memory: one list per technician and one per bay.
+  const bookingsByTechnician = new Map();
+  const bookingsByBay = new Map();
+
+  for (const booking of [...bookings, ...extraBookings]) {
+    const technicianKey = String(booking.technician?._id || booking.technician);
+    const bayKey = String(booking.serviceBay?._id || booking.serviceBay);
+
+    if (!bookingsByTechnician.has(technicianKey)) {
+      bookingsByTechnician.set(technicianKey, []);
+    }
+    bookingsByTechnician.get(technicianKey).push(booking);
+
+    if (!bookingsByBay.has(bayKey)) bookingsByBay.set(bayKey, []);
+    bookingsByBay.get(bayKey).push(booking);
+  }
+
+  const slotSettings = { ...dealershipSettings, now };
   const candidates = [];
 
-  for (const technician of technicians) {
-    const skillMatchCount = countMatchingSkills(
-      technician.skills || [],
-      requiredServices
-    );
+  for (const { technician, skillMatchCount } of eligibleTechnicians) {
+    const technicianBookings =
+      bookingsByTechnician.get(String(technician._id)) || [];
 
-    if (skillMatchCount === 0) {
-      continue;
-    }
-
-    for (const bay of serviceBays) {
-      if (
-        !matchesCapability(
-          bay.supportedServices || [],
-          requiredServices
-        )
-      ) {
-        continue;
-      }
-
-      const technicianBookings = await Schedule.find({
-        dealership: dealershipId,
-        technician: technician._id,
-        status: { $in: ["Scheduled", "In Progress", "Delayed"] },
-      }).session(session);
-
-      const bayBookings = await Schedule.find({
-        dealership: dealershipId,
-        serviceBay: bay._id,
-        status: { $in: ["Scheduled", "In Progress", "Delayed"] },
-      }).session(session);
-
+    for (const bay of eligibleBays) {
       const slot = findAvailableSlot(
         durationMinutes,
         technician.shiftStart,
         technician.shiftEnd,
         technicianBookings,
-        bayBookings,
-        dealershipSettings
+        bookingsByBay.get(String(bay._id)) || [],
+        slotSettings
       );
 
       if (slot) {
