@@ -34,8 +34,17 @@ services:
       PORT: 8000
       # #14: must match the backend's AI_SERVICE_KEY
       AI_SERVICE_KEY: ${AI_SERVICE_KEY:-ci-test-service-key-not-for-production}
+      # #39: the agent reads the same database as the backend (read-only)
+      MONGODB_URI: mongodb://mongo:27017/autoresolve_test?directConnection=true
+      # Optional LLM key. Empty = the agent's rules planner, which keeps CI
+      # deterministic and free. Set one in your shell to try the LLM locally.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AGENT_PROVIDER: ${AGENT_PROVIDER:-}
     ports:
       - "8000:8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -64,6 +73,9 @@ services:
       ARC_WEBHOOK_SECRET: ${ARC_WEBHOOK_SECRET:-ci-arc-webhook-secret-not-for-production}
       # #33: enables the Simulate stall button (demo store only)
       DEMO_MODE: ${DEMO_MODE:-true}
+      # #39: plans come from the LangGraph agent (falls back to the formula
+      # if the agent fails), so CI tests the same path as the demo
+      AGENT_ENABLED: ${AGENT_ENABLED:-true}
       # #13: the Docker frontend runs on port 8080, so CORS must allow it
       FRONTEND_URL: http://localhost:8080
     ports:
