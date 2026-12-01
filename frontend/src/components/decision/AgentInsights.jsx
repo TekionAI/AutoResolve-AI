@@ -11,7 +11,9 @@ import {
   ShieldCheck,
   ShieldAlert,
   IndianRupee,
-  AlertTriangle
+  AlertTriangle,
+  Lightbulb,
+  Wrench
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
@@ -28,8 +30,123 @@ const TOOL_LABELS = {
   find_return_slot: 'Found a return slot',
   find_ready_repair_order: 'Looked for a job to pull forward',
   check_fill_history: 'Checked suppliers\' delivery records',
-  draft_customer_sms: 'Drafted the customer update'
+  check_source_history: 'Learned from past deliveries and decisions',
+  draft_customer_sms: 'Drafted the customer update',
+  guardrail_check: 'Checked the plan against the rules'
 };
+
+const FIX_LABELS = {
+  replanned_with_rules: 'Re-planned with the rules planner',
+  removed_return_slot: 'Removed an invalid return slot',
+  removed_pull_forward: 'Removed an invalid pull-forward',
+  used_template_sms: 'Replaced the customer SMS with the safe template',
+  used_template_explanation: 'Replaced the explanation with one built from real figures'
+};
+
+// #44: the deterministic checks every agent plan goes through
+export function GuardrailsCard({ rec }) {
+  const [open, setOpen] = useState(false);
+  const g = rec.agent?.guardrails;
+  if (rec.generatedBy !== 'agent' || !g || !g.checks) return null;
+
+  const caught = g.caught || [];
+  const fixes = g.fixes || [];
+  const warnings = (g.violations || []).filter((v) => v.severity === 'warn');
+  const failing = (g.violations || []).filter((v) => v.severity === 'block');
+  const tone = failing.length
+    ? 'border-red-500/30 bg-red-500/5'
+    : fixes.length
+      ? 'border-amber-500/30 bg-amber-500/5'
+      : 'border-emerald-500/20 bg-emerald-500/5';
+
+  const headline = failing.length
+    ? `${failing.length} check(s) failing: review this plan by hand`
+    : fixes.length
+      ? `${caught.length} problem(s) caught and fixed before you saw the plan`
+      : `All ${g.checks} safety checks passed`;
+
+  return (
+    <div className={`rounded-xl border ${tone}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center justify-between gap-3 p-4 text-left"
+      >
+        <span className="flex items-center gap-2 text-sm font-semibold text-white">
+          {failing.length ? (
+            <ShieldAlert size={16} className="text-red-400" />
+          ) : (
+            <ShieldCheck size={16} className={fixes.length ? 'text-amber-400' : 'text-emerald-400'} />
+          )}
+          Guardrails
+          <span className="font-normal text-slate-400">· {headline}</span>
+        </span>
+        <ChevronDown
+          size={18}
+          className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div className="space-y-3 border-t border-dark-700 p-4 text-sm">
+          <p className="text-xs text-slate-400">
+            Every plan is checked against what the tools found: only real sources, never more
+            than they have or than is short, real prices, a return slot after the parts arrive,
+            a warranty-safe alternate, no prices or supplier names in the customer SMS, and no
+            invented figures in the explanation.
+          </p>
+          {caught.length > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-400">Caught</p>
+              <ul className="space-y-1">
+                {caught.map((v, i) => (
+                  <li key={i} className="text-slate-300">• {v.message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {fixes.length > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-400">Fixed by</p>
+              <ul className="space-y-1">
+                {fixes.map((f) => (
+                  <li key={f} className="flex items-center gap-2 text-slate-300">
+                    <Wrench size={13} className="text-slate-500" /> {FIX_LABELS[f] || f}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {[...failing, ...warnings].length > 0 && (
+            <ul className="space-y-1">
+              {[...failing, ...warnings].map((v, i) => (
+                <li key={i} className={v.severity === 'block' ? 'text-red-300' : 'text-amber-300'}>
+                  • {v.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// #46: what the agent learned about one source, under its name in the table
+export function LearnedNotes({ option }) {
+  const notes = option?.learned || [];
+  if (!notes.length) return null;
+  return (
+    <ul className="mt-2 space-y-1">
+      {notes.map((note, i) => (
+        <li key={i} className="flex items-start gap-1.5 text-xs text-amber-300/90">
+          <Lightbulb size={12} className="mt-0.5 shrink-0" />
+          <span>{note}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const formatSlot = (value) => {
   if (!value) return null;

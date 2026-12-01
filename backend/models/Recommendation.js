@@ -1,6 +1,15 @@
 
 const mongoose = require("mongoose");
 
+// #46: reasons a manager can give for rejecting a plan
+const REJECTION_REASONS = [
+  "Too slow",
+  "Too expensive",
+  "Supplier unreliable",
+  "Prefer another source",
+  "Other",
+];
+
 const recommendationSchema = new mongoose.Schema(
   {
     repairOrder: {
@@ -167,6 +176,17 @@ const recommendationSchema = new mongoose.Schema(
           type: Number,
           default: null,
         },
+        // #46: what the supplier promised, before allowing for its lateness
+        quotedDeliveryHours: {
+          type: Number,
+          default: null,
+        },
+        // #46: what past deliveries and manager decisions taught the agent
+        learned: [{ type: String }],
+        rejectedHere: {
+          type: Boolean,
+          default: false,
+        },
       },
     ],
     proposedSchedule: {
@@ -234,6 +254,9 @@ const recommendationSchema = new mongoose.Schema(
       costComparison: { type: mongoose.Schema.Types.Mixed, default: null },
       // #27: sources that often deliver short
       warnings: [{ type: String }],
+      // #44: the deterministic checks run on this plan: passed, checks,
+      // violations, caught (before fixing) and fixes
+      guardrails: { type: mongoose.Schema.Types.Mixed, default: null },
       trace: [
         {
           _id: false,
@@ -291,6 +314,15 @@ const recommendationSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // #46: why a manager turned the plan down. The agent learns from it.
+    review: {
+      reason: {
+        type: String,
+        enum: [...REJECTION_REASONS, null],
+        default: null,
+      },
+      note: { type: String, trim: true, maxlength: 300, default: "" },
+    },
   },
   {
     timestamps: true,
@@ -298,3 +330,4 @@ const recommendationSchema = new mongoose.Schema(
 );
 
 module.exports = mongoose.model("Recommendation", recommendationSchema);
+module.exports.REJECTION_REASONS = REJECTION_REASONS;
