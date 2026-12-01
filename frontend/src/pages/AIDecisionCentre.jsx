@@ -12,11 +12,13 @@ import {
   IndianRupee,
   Truck,
   ShieldCheck,
-  Award
+  Award,
+  XCircle
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
-import { recommendationService } from '../services/recommendationService';
+import { recommendationService, REJECTION_REASONS } from '../services/recommendationService';
+import LearningPanel from '../components/decision/LearningPanel';
 import { repairOrderService } from '../services/repairOrderService';
 import Loading from '../components/common/Loading';
 import {
@@ -24,6 +26,8 @@ import {
   AgentSteps,
   AlternatePartCard,
   CostComparisonCard,
+  GuardrailsCard,
+  LearnedNotes,
   ReliabilityWarnings,
   ScheduleCard,
   SmsPreviewCard
@@ -43,6 +47,9 @@ export default function AIDecisionCentre() {
   const [generating, setGenerating] = useState(false);
   const [processingId, setProcessingId] = useState('');
   const [error, setError] = useState('');
+  // #46: the plan being rejected, and why
+  const [rejecting, setRejecting] = useState(null);
+  const [learningKey, setLearningKey] = useState(0);
 
   const fetchRepairOrders = async () => {
     try {
@@ -134,6 +141,37 @@ export default function AIDecisionCentre() {
       toast.error(
         err.response?.data?.message ||
         'Could not approve recommendation.'
+      );
+    } finally {
+      setProcessingId('');
+    }
+  };
+
+  // #46: turn a plan down with a reason; the agent learns from it
+  const rejectRecommendation = async () => {
+    if (!rejecting?.id) return;
+    const { id, reason, note } = rejecting;
+
+    setProcessingId(id);
+    try {
+      const res = await recommendationService.rejectRecommendation(id, reason, note);
+      toast.success(
+        res.data?.message || 'Recommendation rejected.'
+      );
+      setRecommendations(prev =>
+        prev.map(rec =>
+          rec._id === id
+            ? { ...rec, status: 'Rejected', review: { reason, note } }
+            : rec
+        )
+      );
+      setRejecting(null);
+      setLearningKey(key => key + 1);
+    } catch (err) {
+      console.error(err);
+      toast.error(
+        err.response?.data?.message ||
+        'Could not reject recommendation.'
       );
     } finally {
       setProcessingId('');
@@ -276,6 +314,9 @@ export default function AIDecisionCentre() {
         )}
       </section>
 
+      {/* #46 */}
+      <LearningPanel refreshKey={learningKey} />
+
       {/* Error */}
       {error && (
         <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
@@ -369,6 +410,8 @@ const isFullyFulfilled = remainingShortage === 0;
                     ? 'bg-emerald-500/10 text-emerald-400'
                     : status === 'Approved'
                     ? 'bg-blue-500/10 text-blue-400'
+                    : status === 'Rejected'
+                    ? 'bg-red-500/10 text-red-400'
                     : 'bg-amber-500/10 text-amber-400'
                 }`}
               >
@@ -414,6 +457,7 @@ const isFullyFulfilled = remainingShortage === 0;
               <CostComparisonCard rec={rec} />
               <ScheduleCard rec={rec} />
               <SmsPreviewCard rec={rec} />
+              <GuardrailsCard rec={rec} />
               <AgentSteps rec={rec} />
 
 {!isAlternatePlan && (<>
@@ -580,6 +624,8 @@ const isFullyFulfilled = remainingShortage === 0;
                                       Recommended
                                     </span>
                                   )}
+
+                                  <LearnedNotes option={option} />
                                 </td>
 
                                 <td className="px-4 py-4 text-slate-300">
@@ -614,6 +660,12 @@ const isFullyFulfilled = remainingShortage === 0;
                                     <Clock size={14} className="text-slate-500" />
                                     {option.estimatedDeliveryHours} hrs
                                   </span>
+                                  {option.quotedDeliveryHours != null &&
+                                    option.quotedDeliveryHours !== option.estimatedDeliveryHours && (
+                                    <div className="mt-1 text-xs text-slate-500">
+                                      quoted {option.quotedDeliveryHours} hrs
+                                    </div>
+                                  )}
                                 </td>
 
                                 <td className="px-4 py-4 text-slate-300">
@@ -643,7 +695,61 @@ const isFullyFulfilled = remainingShortage === 0;
               {id && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-dark-700 pt-5">
 
-                  {status !== 'Approved' && status !== 'Applied' && (
+                  {status === 'Pending' && rejecting?.id !== id && (
+                    <button
+                      onClick={() => setRejecting({ id, reason: REJECTION_REASONS[0], note: '' })}
+                      disabled={processingId === id}
+                      className="flex items-center gap-2 rounded-lg border border-red-500/40 px-5 py-2.5 text-sm font-semibold text-red-400 transition-all hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <XCircle size={17} />
+                      Reject
+                    </button>
+                  )}
+
+                  {rejecting?.id === id && (
+                    <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3">
+                      <span className="text-sm text-slate-300">Why?</span>
+                      <select
+                        value={rejecting.reason}
+                        onChange={e => setRejecting({ ...rejecting, reason: e.target.value })}
+                        className="rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-white outline-none focus:border-red-400"
+                      >
+                        {REJECTION_REASONS.map(reason => (
+                          <option key={reason} value={reason}>{reason}</option>
+                        ))}
+                      </select>
+                      <input
+                        value={rejecting.note}
+                        maxLength={300}
+                        onChange={e => setRejecting({ ...rejecting, note: e.target.value })}
+                        placeholder="Note (optional)"
+                        className="min-w-[180px] flex-1 rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-white outline-none focus:border-red-400"
+                      />
+                      <button
+                        onClick={rejectRecommendation}
+                        disabled={processingId === id}
+                        className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                      >
+                        {processingId === id ? 'Rejecting...' : 'Reject plan'}
+                      </button>
+                      <button
+                        onClick={() => setRejecting(null)}
+                        className="rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+
+                  {status === 'Rejected' && (
+                    <p className="flex items-center gap-2 text-sm text-red-300">
+                      <XCircle size={18} />
+                      Rejected{rec.review?.reason ? `: ${rec.review.reason.toLowerCase()}` : ''}.
+                      Generate again and AutoResolve will plan without this supplier for this job.
+                    </p>
+                  )}
+
+                  {status !== 'Approved' && status !== 'Applied' && status !== 'Rejected' && (
                     <button
                       onClick={() => approveRecommendation(id)}
                       disabled={processingId === id}

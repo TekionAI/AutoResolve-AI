@@ -14,6 +14,13 @@ LOW_FILL_RATE = 0.8
 MIN_FILL_HISTORY = 3
 DEFAULT_LABOUR_RATE = 1500
 
+# #46: learning from late deliveries and manager decisions
+MIN_DELIVERY_HISTORY = 3      # deliveries before a source's lateness counts
+LATE_THRESHOLD_HOURS = 0.5    # average lateness worth planning around
+MIN_DECISIONS = 3             # manager decisions before they count
+REJECTION_SHARE = 0.5         # turned down at least this often -> penalty
+MAX_PREFERENCE_PENALTY = 20   # score points
+
 
 def option_key(option: dict) -> str:
     return f"{option['sourceType']}:{option['sourceId']}"
@@ -24,7 +31,10 @@ def score_option(option: dict, part_unit_price: float) -> float:
     the formula path rank sources the same way."""
     delivery = max(0.0, 100 - option["etaHours"] * 5)
     cost = max(0.0, 100 - (option["unitPrice"] / max(part_unit_price, 1)) * 20)
-    return round(delivery * 0.5 + cost * 0.2 + option["reliabilityScore"] * 0.3, 2)
+    score = delivery * 0.5 + cost * 0.2 + option["reliabilityScore"] * 0.3
+    # #46: managers keep turning this source down
+    score -= option.get("preferencePenalty", 0)
+    return round(score, 2)
 
 
 def rank_options(options: List[dict], part_unit_price: float) -> List[dict]:
@@ -48,6 +58,70 @@ def apply_fill_rates(options: List[dict], fill_rates: Dict[str, dict]) -> List[d
             o["availableQuantity"] = int(listed * history["rate"])  # round down
         adjusted.append(o)
     return adjusted
+
+
+def apply_history(options: List[dict], history: Dict[str, dict], rejected_here=()) -> List[dict]:
+    """#46: learn from experience, in plain rules a manager can check.
+
+    - A source that is usually late is planned at its real delivery time
+      (quoted ETA + its average lateness), and its reliability follows its
+      on-time record.
+    - A source that managers keep turning down gets a score penalty.
+    - A source a manager rejected for THIS job is not planned again for it
+      (planning skips it while anything else has stock).
+    Every adjustment is written to option["learned"] so the plan can say why."""
+    rejected_here = set(rejected_here or [])
+    adjusted = []
+    for o in options:
+        key = option_key(o)
+        h = (history or {}).get(key) or {}
+        o = {
+            **o,
+            "quotedEtaHours": o["etaHours"],
+            "quotedReliability": o["reliabilityScore"],
+            "preferencePenalty": 0,
+            "rejectedHere": key in rejected_here,
+            "learned": [],
+        }
+
+        deliveries = int(h.get("deliveries", 0))
+        if deliveries >= MIN_DELIVERY_HISTORY:
+            late = float(h.get("avgLateHours", 0))
+            on_time = float(h.get("onTimeRate", 1))
+            if late >= LATE_THRESHOLD_HOURS:
+                o["etaHours"] = round(o["etaHours"] + late, 1)
+                o["learned"].append(
+                    f"Averages {late:g}h late ({h.get('late', 0)} of {deliveries} deliveries were late), "
+                    f"so planned at {o['etaHours']:g}h, not the quoted {o['quotedEtaHours']:g}h"
+                )
+            o["reliabilityScore"] = round(0.5 * o["reliabilityScore"] + 50 * on_time, 1)
+            if on_time < 0.8:
+                o["learned"].append(f"On time in {round(on_time * deliveries)} of {deliveries} deliveries")
+
+        accepted, rejected = int(h.get("accepted", 0)), int(h.get("rejected", 0))
+        decisions = accepted + rejected
+        if decisions >= MIN_DECISIONS and rejected / decisions >= REJECTION_SHARE:
+            o["preferencePenalty"] = round(MAX_PREFERENCE_PENALTY * rejected / decisions)
+            reasons = h.get("reasons") or {}
+            top = max(reasons, key=reasons.get) if reasons else None
+            o["learned"].append(
+                f"Managers turned down {rejected} of {decisions} plans using it"
+                + (f" (mostly: {top.lower()})" if top else "")
+            )
+
+        if o["rejectedHere"]:
+            o["learned"].append("A manager rejected this source for this job")
+        adjusted.append(o)
+    return adjusted
+
+
+def plannable(options: List[dict]) -> List[dict]:
+    """#46: options planning may use. Sources a manager rejected for this job
+    are skipped, unless nothing else has stock."""
+    preferred = [o for o in options if not o.get("rejectedHere")]
+    if any(o["availableQuantity"] > 0 for o in preferred):
+        return preferred
+    return options
 
 
 def greedy_allocation(ranked: List[dict], quantity: int) -> List[dict]:
@@ -74,7 +148,7 @@ def plan_variant(shortages: List[dict], strategy: str) -> dict:
     """Allocate every short part with one strategy and total it up."""
     parts, cost, eta, fulfilled, shortfall = [], 0.0, 0.0, 0, 0
     for s in shortages:
-        ordered = sorted(s["options"], key=STRATEGIES[strategy])
+        ordered = sorted(plannable(s["options"]), key=STRATEGIES[strategy])
         allocations = greedy_allocation(ordered, s["shortfall"])
         by_key = {option_key(o): o for o in s["options"]}
         got = sum(a["quantity"] for a in allocations)
@@ -200,6 +274,24 @@ def fill_warnings(plan: dict, shortages: List[dict]) -> List[str]:
             f"over {o['fillOrders']} recent orders, so the plan counts {o['availableQuantity']} "
             f"of the {o['listedQuantity']} they list."
         )
+    return warnings
+
+
+def history_warnings(plan: dict, shortages: List[dict]) -> List[str]:
+    """#46: tell the advisor when the plan allows for a source's track record."""
+    options = {
+        (s["partId"], option_key(o)): o for s in shortages for o in s["options"]
+    }
+    warnings, seen = [], set()
+    for src in plan["sources"]:
+        key = f"{src['sourceType']}:{src['sourceId']}"
+        o = options.get((src["partId"], key))
+        if not o or key in seen:
+            continue
+        seen.add(key)
+        for note in o.get("learned") or []:
+            if note.startswith("Averages"):
+                warnings.append(f"{src['sourceName']}: {note[0].lower()}{note[1:]}.")
     return warnings
 
 

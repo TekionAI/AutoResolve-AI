@@ -21,6 +21,19 @@ const agentTimeoutMs = () => Number(process.env.AGENT_TIMEOUT_MS) || 60000;
 
 const idOf = (value) => String(value?._id || value);
 
+const serviceHeaders = () =>
+  process.env.AI_SERVICE_KEY ? { "X-Service-Key": process.env.AI_SERVICE_KEY } : {};
+
+// #46: what the agent has learned from deliveries and manager decisions
+const getAgentLearning = async (dealershipId) => {
+  const response = await axios.post(
+    `${aiServiceUrl()}/api/v1/agent/learning`,
+    { dealershipId: String(dealershipId) },
+    { timeout: 15000, headers: serviceHeaders() }
+  );
+  return response.data;
+};
+
 const callAgent = async (body) => {
   const response = await axios.post(
     `${aiServiceUrl()}/api/v1/agent/resolve`,
@@ -98,6 +111,10 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     canFulfilEntireQuantity: o.availableQuantity >= shortage.shortageQuantity,
     fillRate: o.fillRate ?? null,
     listedQuantity: o.listedQuantity ?? o.availableQuantity,
+    // #46
+    quotedDeliveryHours: o.quotedEtaHours ?? o.etaHours,
+    learned: Array.isArray(o.learned) ? o.learned.slice(0, 5) : [],
+    rejectedHere: Boolean(o.rejectedHere),
   }));
 
   const alt =
@@ -164,6 +181,8 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
       action: plan.action || null,
       costComparison: plan.costComparison || null,
       warnings: plan.warnings || [],
+      // #44
+      guardrails: agentResult.guardrails || null,
       trace: (agentResult.trace || []).map((t) => ({
         step: t.step,
         tool: t.tool,
@@ -253,6 +272,9 @@ const generateAgentRecommendations = async (repairOrder, { trigger, shortageFor 
 
 module.exports = {
   agentEnabled,
+  aiServiceUrl,
+  serviceHeaders,
+  getAgentLearning,
   generateAgentRecommendations,
   buildRecommendationData,
 };

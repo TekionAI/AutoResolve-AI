@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
+import AskAutoResolve from '../assistant/AskAutoResolve';
 
 export default function MainLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -22,6 +23,9 @@ export default function MainLayout() {
           </div>
         </main>
       </div>
+
+      {/* #48: chat available on every page */}
+      <AskAutoResolve />
     </div>
   );
 }
