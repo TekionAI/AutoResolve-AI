@@ -120,3 +120,26 @@ test("agent is off unless AGENT_ENABLED=true", () => {
   if (before === undefined) delete process.env.AGENT_ENABLED;
   else process.env.AGENT_ENABLED = before;
 });
+
+test("#44 guardrails and #46 learned notes are kept", () => {
+  const withLearning = {
+    ...agentResult,
+    guardrails: { passed: true, checks: 17, violations: [], caught: [{ check: "sms_no_internal_details" }], fixes: ["used_template_sms"] },
+    shortParts: [{
+      partId: "pad",
+      options: [{
+        sourceType: "Vendor", sourceId: "qpx", sourceName: "QuickParts", availableQuantity: 4,
+        unitPrice: 2900, etaHours: 8, quotedEtaHours: 4, reliabilityScore: 50, score: 40,
+        learned: ["Averages 4h late (4 of 5 deliveries were late), so planned at 8h, not the quoted 4h"],
+        rejectedHere: true,
+      }],
+    }],
+  };
+  const data = buildRecommendationData({ agentResult: withLearning, shortage: padShortage });
+  assert.deepEqual(data.agent.guardrails.fixes, ["used_template_sms"]);
+  const [option] = data.sourcingOptions;
+  assert.equal(option.estimatedDeliveryHours, 8);
+  assert.equal(option.quotedDeliveryHours, 4);
+  assert.equal(option.learned.length, 1);
+  assert.equal(option.rejectedHere, true);
+});

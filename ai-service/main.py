@@ -267,5 +267,75 @@ def agent_resolve(request: AgentRequest):
         raise HTTPException(status_code=500, detail="Agent failed to build a plan")
 
 
+class LearningRequest(BaseModel):
+    dealershipId: str = Field(min_length=12, max_length=64)
+
+
+@api.post("/agent/learning")
+def agent_learning(request: LearningRequest):
+    """#46: what the agent has learned from past deliveries and manager
+    decisions, per source. Read-only."""
+    try:
+        from agent.db import AgentNotConfigured, get_db
+        from agent.tools import AgentTools
+    except ImportError:
+        logger.exception("Agent packages missing")
+        raise HTTPException(status_code=503, detail="Agent is not installed on this service")
+
+    try:
+        return {"success": True, **AgentTools(get_db()).learning_summary(request.dealershipId)}
+    except AgentNotConfigured:
+        raise HTTPException(status_code=503, detail="Agent is not configured (MONGODB_URI missing)")
+    except Exception:
+        logger.exception("Agent learning summary failed")
+        raise HTTPException(status_code=500, detail="Could not load what the agent has learned")
+
+
+# ---------------------------------------------------------------------------
+# #48: Ask AutoResolve chat. Read-only; scoped to the caller's dealership.
+# ---------------------------------------------------------------------------
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=2000)
+
+
+class AskRequest(BaseModel):
+    dealershipId: str = Field(min_length=12, max_length=64)
+    question: str = Field(min_length=1, max_length=500)
+    history: List[ChatTurn] = Field(default_factory=list, max_length=12)
+    userName: Optional[str] = Field(default=None, max_length=80)
+    userRole: Optional[str] = Field(default=None, max_length=40)
+
+
+@api.post("/assistant/ask")
+def assistant_ask(request: AskRequest):
+    try:
+        from agent.assistant import ask
+        from agent.assistant_tools import AssistantTools
+        from agent.db import AgentNotConfigured, get_db
+        from agent.llm import llm_provider
+    except ImportError:
+        logger.exception("Assistant packages missing")
+        raise HTTPException(status_code=503, detail="Ask AutoResolve is not installed on this service")
+
+    try:
+        tools = AssistantTools(get_db(), request.dealershipId)
+        result = ask(
+            request.question,
+            tools,
+            history=[turn.model_dump() for turn in request.history],
+            user={"name": request.userName, "role": request.userRole},
+            provider=llm_provider(),
+        )
+        return {"success": True, **result}
+    except AgentNotConfigured:
+        raise HTTPException(status_code=503, detail="Ask AutoResolve is not configured (MONGODB_URI missing)")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid dealership")
+    except Exception:
+        logger.exception("Ask AutoResolve failed")
+        raise HTTPException(status_code=500, detail="Ask AutoResolve could not answer that")
+
+
 # Register protected routes (keep this after all @api routes)
 app.include_router(api)

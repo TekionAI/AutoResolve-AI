@@ -1,6 +1,7 @@
 
 const RepairOrder = require("../models/RepairOrder");
 const Recommendation = require("../models/Recommendation");
+const { agentEnabled, getAgentLearning } = require("../services/agentService");
 const {
   generateRecommendationsForRepairOrder,
 } = require("../services/recommendationService");
@@ -77,7 +78,27 @@ const getAllRecommendations = async (req, res) => {
   }
 };
 
+// GET /api/recommendations/learning   (#46)
+// What the agent has learned from past deliveries and manager decisions.
+// data is null when the agent is switched off.
+const getAgentLearningSummary = async (req, res) => {
+  if (!agentEnabled()) {
+    return res.status(200).json({ success: true, data: null });
+  }
+  try {
+    const summary = await getAgentLearning(req.user.dealership);
+    return res.status(200).json({ success: true, data: summary });
+  } catch (error) {
+    console.warn("Agent learning summary unavailable:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "What the agent has learned is not available right now.",
+    });
+  }
+};
+
 module.exports = {
   generateSourcingRecommendations,
   getAllRecommendations,
+  getAgentLearningSummary,
 };

@@ -6,15 +6,19 @@ Collection names are Mongoose's defaults for the backend models
 """
 
 import math
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 from .db import to_object_id
+from .history import effects as history_effects
+from .history import summarize as summarize_history
 
 SISTER_RELIABILITY = 90  # same figure the backend's sourcing service uses
 # #27: a source needs this many finished deliveries before its fill rate counts
 MIN_FILL_HISTORY = 3
 ACTIVE_BOOKING_STATUSES = ["Scheduled", "In Progress", "Delayed"]
+# #46: how far back the agent learns from
+HISTORY_DAYS = 90
 
 
 def _sid(value) -> Optional[str]:
@@ -244,6 +248,62 @@ class AgentTools:
                 "orders": int(row["orders"]),
             }
         return rates
+
+    # ------------------------------------------------- #46 learning history
+    def get_source_history(self, dealership_id: str, repair_order_id: Optional[str] = None,
+                           days: int = HISTORY_DAYS) -> dict:
+        """What past deliveries and manager decisions say about each source
+        (see agent/history.py). Deliveries: finished IncomingStock into this
+        store. Decisions: reviewed recommendations for its repair orders."""
+        did = to_object_id(dealership_id)
+        since = datetime.now(timezone.utc) - timedelta(days=days)
+
+        deliveries = self.db.incomingstocks.find({
+            "dealership": did,
+            "status": {"$in": ["Received", "Partially Received"]},
+            "receipts.0": {"$exists": True},
+            "updatedAt": {"$gte": since},
+        }, {"sourceType": 1, "vendor": 1, "sourceDealership": 1, "expectedAt": 1,
+            "etaChanges": 1, "receipts.receivedAt": 1})
+
+        ro_ids = [r["_id"] for r in self.db.repairorders.find({"dealership": did}, {"_id": 1})]
+        decisions = self.db.recommendations.find({
+            "repairOrder": {"$in": ro_ids},
+            "status": {"$in": ["Approved", "Applied", "Rejected"]},
+            "updatedAt": {"$gte": since},
+        }, {"repairOrder": 1, "status": 1, "review": 1, "proposedSources": 1})
+
+        return summarize_history(deliveries, decisions, repair_order_id)
+
+    def learning_summary(self, dealership_id: str) -> dict:
+        """#46: what the agent has learned, per source, for the Decision Centre."""
+        summary = self.get_source_history(dealership_id)
+        rows = []
+        for key, entry in summary["sources"].items():
+            source_type, _, source_id = key.partition(":")
+            collection = self.db.vendors if source_type == "Vendor" else self.db.dealerships
+            doc = collection.find_one({"_id": to_object_id(source_id)}, {"name": 1}) or {}
+            reasons = entry.get("reasons") or {}
+            rows.append({
+                "key": key,
+                "sourceType": source_type,
+                "sourceName": doc.get("name") or "Unknown source",
+                "deliveries": entry["deliveries"],
+                "late": entry["late"],
+                "avgLateHours": entry["avgLateHours"],
+                "onTimeRate": entry["onTimeRate"],
+                "accepted": entry["accepted"],
+                "rejected": entry["rejected"],
+                "topReason": max(reasons, key=reasons.get) if reasons else None,
+                "effects": history_effects(entry),
+            })
+        rows.sort(key=lambda r: (-len(r["effects"]), -(r["deliveries"] + r["accepted"] + r["rejected"])))
+        return {
+            "deliveries": summary["deliveries"],
+            "decisions": summary["decisions"],
+            "days": HISTORY_DAYS,
+            "sources": rows,
+        }
 
     # ------------------------------------------------------------- schedule
     def load_schedule_data(self, dealership_id: str, from_utc: datetime) -> dict:
