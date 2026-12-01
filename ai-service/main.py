@@ -1,4 +1,5 @@
 
+import importlib.util
 import logging
 import os
 import secrets
@@ -58,12 +59,30 @@ api = APIRouter(
 )
 
 
+def agent_status() -> dict:
+    """#39: whether the LangGraph agent can run here. No secrets, no DB call,
+    so the open health check stays fast."""
+    try:
+        from agent.llm import llm_provider
+        provider = llm_provider()
+    except Exception:
+        provider = None
+    return {
+        "installed": importlib.util.find_spec("pymongo") is not None,
+        "langgraph": importlib.util.find_spec("langgraph") is not None,
+        "database": bool(os.getenv("MONGODB_URI", "").strip()),
+        # Without an LLM key the agent still plans, using the rules planner
+        "llm": provider or "rule-based",
+    }
+
+
 @app.get("/")
 def health_check():
     return {
         "success": True,
         "service": "AutoResolveAI Decision Engine",
-        "status": "running"
+        "status": "running",
+        "agent": agent_status(),
     }
 
 

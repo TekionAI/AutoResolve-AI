@@ -6,10 +6,16 @@
 //
 // Safety: only when the backend runs with DEMO_MODE=true, only for a
 // Manager of the demo store, and it only ever touches DEMO- data.
+//
+// #40: a reset also reloads the alternate parts (#23) and the delivery
+// history behind fill rates (#27). seed.js wipes both, so without this one
+// click would silently break the alternate-part and fill-rate demo moments.
 const Dealership = require("../models/Dealership");
 const Part = require("../models/Parts");
 const RepairOrder = require("../models/RepairOrder");
 const { runSeed, resolveDemoDay, DEMO_STORE_CODE, DEFAULT_PASSWORD } = require("../scripts/seed");
+const { runCrossReferenceSeed, ALTERNATES } = require("../scripts/seedCrossReferences");
+const { runFillHistorySeed } = require("../scripts/seedFillHistory");
 const { createRepairOrder } = require("./repairOrderController");
 const { triggerAgentForRepairOrder } = require("../services/stallWatcher");
 const callHandler = require("../utils/callHandler");
@@ -43,6 +49,19 @@ const nextRoNumber = async () => {
   return `RO-DEMO-${highest + 1}`;
 };
 
+// #40: what seed.js does not rebuild. oemOut (default on) also takes the OEM
+// AC compressor out of the sister stores and vendors, so RO-DEMO-1010 shows
+// the agent offering the remanufactured unit already on the shelf.
+const restoreDemoExtras = async ({ oemOut = true } = {}) => {
+  await runCrossReferenceSeed({ oemOut });
+  const history = await runFillHistorySeed();
+  return {
+    alternateParts: ALTERNATES.length,
+    fillHistorySources: history.length,
+    oemOut,
+  };
+};
+
 // GET /api/demo/status -> whether this user sees the Simulate stall button
 const getDemoStatus = async (req, res) => {
   try {
@@ -69,11 +88,19 @@ const simulateStall = async (req, res) => {
     }
 
     const reset = req.body?.reset !== false;
+    let extras = null;
     if (reset) {
       await runSeed({
         day: resolveDemoDay(),
         password: process.env.SEED_PASSWORD || DEFAULT_PASSWORD,
       });
+      // #40: keep the demo running even if the extras fail, but say so
+      try {
+        extras = await restoreDemoExtras({ oemOut: req.body?.oemOut !== false });
+      } catch (error) {
+        console.error("Demo extras failed to reload:", error.message);
+        extras = { error: "Alternate parts and delivery history could not be reloaded" };
+      }
     }
 
     // Store and part ids are looked up fresh: a reset rebuilds the parts.
@@ -122,12 +149,15 @@ const simulateStall = async (req, res) => {
     return res.status(201).json({
       success: true,
       message:
-        `${reset ? "Demo day reset. " : ""}${roNumber} opened: urgent Fortuner brake job, ` +
+        `${reset ? "Demo day reset. " : ""}` +
+        `${extras?.error ? `Warning: ${extras.error}. ` : ""}` +
+        `${roNumber} opened: urgent Fortuner brake job, ` +
         (repairOrder.status === "Waiting for Parts"
           ? `short on parts. AutoResolve prepared ${agent.plansGenerated} sourcing plan(s); see the AI Decision Centre.`
           : "all parts were in stock."),
       data: {
         reset,
+        extras,
         repairOrder: {
           id: repairOrder._id,
           roNumber,
@@ -142,4 +172,4 @@ const simulateStall = async (req, res) => {
   }
 };
 
-module.exports = { getDemoStatus, simulateStall };
+module.exports = { getDemoStatus, simulateStall, restoreDemoExtras };
