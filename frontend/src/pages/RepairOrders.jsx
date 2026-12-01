@@ -1,5 +1,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { repairOrderService } from '../services/repairOrderService';
 import DataTable from '../components/common/DataTable';
 import StatusBadge from '../components/common/StatusBadge';
@@ -87,7 +88,14 @@ export default function RepairOrders() {
       setLinkLoading(false);
     }
   };
-  const [search, setSearch] = useState('');
+  // #48: Ask AutoResolve links here with ?search=RO-...
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(searchParams.get('search') || '');
+
+  useEffect(() => {
+    const fromLink = searchParams.get('search');
+    if (fromLink) setSearch(fromLink);
+  }, [searchParams]);
   const [form, setForm] = useState(initialForm);
 
   const loadData = useCallback(async (showLoading = false) => {
