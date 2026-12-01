@@ -24,6 +24,7 @@ const webhookRoutes = require("./routes/webhookRoutes");
 const demoRoutes = require("./routes/demoRoutes");
 const incomingStockRoutes = require("./routes/incomingStockRoutes");
 const kpiRoutes = require("./routes/kpiRoutes");
+const { getAgentHealth } = require("./services/agentHealth");
 const {
   hideServerErrors,
   apiNotFound,
@@ -103,6 +104,13 @@ app.get("/api/health", (req, res) => {
     status: "Healthy",
     service: "AutoResolve AI Backend",
   });
+});
+
+// #39: is the LangGraph agent switched on and reachable? Open like /api/health
+// (no secrets in the answer), so Render and CI can check it before a demo.
+app.get("/api/health/agent", async (req, res) => {
+  const health = await getAgentHealth();
+  res.status(200).json({ success: true, data: health });
 });
 
 // #15: JSON 404 for unknown API routes, then the final error handler

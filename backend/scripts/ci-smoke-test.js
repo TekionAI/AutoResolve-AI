@@ -21,6 +21,9 @@
  *  8f. the optimiser pulls a ready job forward AND books the stalled job's
  *      return after its part ETA; applying moves its paused booking (#25)
  *   9. inventory records are consistent at the end
+ *  10. the Simulate stall demo button; a reset also reloads the alternate
+ *      parts and delivery history (#40); with AGENT_ENABLED=true the plan
+ *      comes from the LangGraph agent, with its trace (#39)
  *
  * Run inside the backend container:
  *   docker compose exec -T backend node scripts/ci-smoke-test.js
@@ -43,8 +46,10 @@ const Recommendation = require("../models/Recommendation");
 const IncomingStock = require("../models/IncomingStock");
 const Notification = require("../models/Notification");
 const StallEvent = require("../models/StallEvent");
+const PartCrossReference = require("../models/PartCrossReference");
 const { scanOnce } = require("../services/stallWatcher");
 const { signBody } = require("../services/arcWebhookService");
+const { agentEnabled } = require("../services/agentService");
 const { runSeed, resolveDemoDay } = require("./seed");
 
 const API_URL = process.env.SMOKE_API_URL || "http://127.0.0.1:5000/api";
@@ -1047,6 +1052,46 @@ const run = async () => {
       simulated.body.data?.agent?.plansGenerated >= 1,
     `one click resets the day and opens a stall the agent plans for (${detail(simulated)})`
   );
+
+  // #40: the reset rebuilt what seed.js wipes: alternate parts and fill history
+  const demoPartIds = (await Part.find({ partNumber: /^DEMO-/ }).select("_id")).map((p) => p._id);
+  const crossRefs = await PartCrossReference.countDocuments({ part: { $in: demoPartIds } });
+  const fillHistory = await IncomingStock.countDocuments({ "receipts.notes": "Seeded fill history (#27)" });
+  const vendorCompressors = await VendorInventory.countDocuments({
+    part: (await Part.findOne({ partNumber: "DEMO-AC-CMP" }))?._id,
+    availableQuantity: { $gt: 0 },
+  });
+  expect(
+    simulated.body.data?.extras?.alternateParts === 3 && crossRefs === 3,
+    `the reset reloaded the 3 alternate parts (${crossRefs} found, ${JSON.stringify(simulated.body.data?.extras)})`
+  );
+  expect(fillHistory === 24, `the reset reloaded the delivery history behind fill rates (${fillHistory} of 24)`);
+  expect(vendorCompressors === 0, "the OEM AC compressor is out at vendors, so RO-DEMO-1010 needs the alternate");
+
+  // #39: docker-compose switches the agent on, so CI checks the same path as
+  // the demo. The backend silently falls back to the formula if the agent
+  // fails, so check explicitly that the agent (not the formula) built the plan.
+  if (agentEnabled()) {
+    const agentHealth = await api("/health/agent");
+    expect(
+      agentHealth.status === 200 && agentHealth.body.data?.ready === true,
+      `the agent is switched on and can run (${detail(agentHealth)})`
+    );
+
+    const demoRo = await RepairOrder.findOne({ roNumber: "RO-DEMO-2001" });
+    const agentPlan = await Recommendation.findOne({
+      repairOrder: demoRo?._id,
+      generatedBy: "agent",
+    });
+    expect(
+      Boolean(agentPlan) && (agentPlan.agent?.trace?.length || 0) > 0,
+      `the LangGraph agent built the plan, with its step-by-step trace (${
+        agentPlan ? `${agentPlan.agent?.trace?.length || 0} steps` : "formula fallback used: check the backend log"
+      })`
+    );
+  } else {
+    console.log("  skip - AGENT_ENABLED is not true, agent checks skipped");
+  }
 
   const demoManagerAfter = await User.findOne({ email: "manager@autoresolve.demo" });
   expect(
