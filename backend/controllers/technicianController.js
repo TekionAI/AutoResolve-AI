@@ -17,6 +17,7 @@ const { triggerAgentForRepairOrder } = require("../services/stallWatcher");
 const {
   consumePartsForRepairOrder,
 } = require("../services/partConsumptionService");
+const { sendClientError } = require("../utils/clientError");
 
 const createTechnician = async (req, res) => {
   try {
@@ -33,10 +34,7 @@ const createTechnician = async (req, res) => {
       data: technician,
     });
   } catch (error) {
-    return res.status(error.statusCode || 400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -118,10 +116,7 @@ const updateTechnicianSkills = async (req, res) => {
       data: technician,
     });
   } catch (error) {
-    return res.status(error.statusCode || 400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 

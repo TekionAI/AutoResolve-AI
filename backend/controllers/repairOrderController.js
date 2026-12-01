@@ -10,6 +10,7 @@ const {
   allocateFreeStock,
   releaseReservations,
 } = require("../services/stockAllocationService");
+const { sendClientError } = require("../utils/clientError");
 
 require("../models/Technician");
 require("../models/ServiceBay");
@@ -211,10 +212,7 @@ const createRepairOrder = async (req, res) => {
       data: createdRepairOrder,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   } finally {
     await session.endSession();
   }
@@ -293,10 +291,7 @@ const getRepairOrderById = async (req, res) => {
       data: repairOrder,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -389,10 +384,7 @@ const cancelRepairOrder = async (req, res) => {
       reallocated: result.reallocated,
     });
   } catch (error) {
-    return res.status(error.statusCode || 400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   } finally {
     await session.endSession();
   }
@@ -492,10 +484,7 @@ const updateRepairOrder = async (req, res) => {
       data: repairOrder,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 

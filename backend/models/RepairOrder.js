@@ -123,10 +123,46 @@ const repairOrderSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+
+    // #53: key for the customer's live status page (/status/<token>).
+    // Not returned by normal queries; ask for it with .select("+statusToken").
+    statusToken: {
+      type: String,
+      default: undefined,
+      select: false,
+    },
+
+    // #53: what the customer has been told, newest last. `text` is the SMS,
+    // `summary` the line shown on the status page.
+    customerUpdates: [
+      {
+        kind: {
+          type: String,
+          enum: ["eta_change", "parts_ordered", "manual"],
+          default: "eta_change",
+        },
+        summary: { type: String, trim: true },
+        text: { type: String, trim: true },
+        channel: { type: String, default: "sms" },
+        to: { type: String, default: null },
+        partEta: { type: Date, default: null },
+        readyBy: { type: Date, default: null },
+        // No SMS provider is connected yet, so messages are recorded, not sent.
+        delivery: {
+          type: String,
+          enum: ["simulated", "sent", "failed"],
+          default: "simulated",
+        },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   {
     timestamps: true,
   }
 );
+
+// #53: look up a status page by its token; most orders have none.
+repairOrderSchema.index({ statusToken: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("RepairOrder", repairOrderSchema);

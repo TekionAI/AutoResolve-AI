@@ -99,7 +99,12 @@ export function AlternatePartCard({ rec }) {
 }
 
 export function ScheduleCard({ rec }) {
-  const slot = rec.proposedSchedule?.returnSlot;
+  const savedSlot = rec.proposedSchedule?.returnSlot;
+  // A slot that has already passed is out of date: generate the plan again.
+  const slot =
+    savedSlot?.proposedStart && new Date(savedSlot.proposedStart) < new Date()
+      ? null
+      : savedSlot;
   const pull = rec.proposedSchedule?.repairOrderToMoveForward;
   if (!slot?.proposedStart && !pull) return null;
 
