@@ -14,6 +14,8 @@ const {
   computeNewEta,
   respondToDeliverySlip,
 } = require("../services/stallWatcher");
+const { sendClientError } = require("../utils/clientError");
+const { notifyCustomerOfEtaChange } = require("../services/customerStatusService");
 
 const httpError = (statusCode, message) => {
   const error = new Error(message);
@@ -222,10 +224,7 @@ const receiveIncomingStock = async (req, res) => {
       data: result,
     });
   } catch (error) {
-    return res.status(error.statusCode || 400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   } finally {
     await session.endSession();
   }
@@ -284,10 +283,26 @@ const updateIncomingEta = async (req, res) => {
       now,
     });
 
+    // #53: tell the customer (their status page and an SMS) about the new
+    // ETA. A failure here must not undo the ETA change, so it is only logged.
+    let customerUpdate = null;
+    try {
+      customerUpdate = await notifyCustomerOfEtaChange({
+        incoming,
+        previousEta,
+        newEta,
+        now,
+      });
+    } catch (notifyError) {
+      console.error("Customer ETA update failed:", notifyError.message);
+    }
+
+    const told = customerUpdate && !customerUpdate.skipped;
+
     return res.status(200).json({
       success: true,
-      message: agent.summary,
-      data: { incoming, agent },
+      message: told ? `${agent.summary} Customer updated.` : agent.summary,
+      data: { incoming, agent, customerUpdate },
     });
   } catch (error) {
     return res.status(error.statusCode || 500).json({

@@ -6,7 +6,8 @@ import StatusBadge from '../components/common/StatusBadge';
 import Loading from '../components/common/Loading';
 import api from '../services/api';
 import { toast } from 'react-toastify';
-import { Plus, X, RefreshCw, Search, Eye } from 'lucide-react';
+import { Plus, X, RefreshCw, Search, Eye, Link2, Copy, ExternalLink } from 'lucide-react';
+import { customerStatusService } from '../services/customerStatusService';
 import { useAuth } from '../context/AuthContext';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 
@@ -57,9 +58,34 @@ export default function RepairOrders() {
     ro &&
     !['In Progress', 'Completed', 'Cancelled'].includes(ro.status);
 
+  // #53: link to the customer's live status page
+  const [statusLink, setStatusLink] = useState(null);
+  const [linkLoading, setLinkLoading] = useState(false);
+
   const closeDetails = () => {
     setSelectedRO(null);
     setConfirmCancel(false);
+    setStatusLink(null);
+  };
+
+  const copyStatusLink = async (regenerate = false) => {
+    if (!selectedRO) return;
+    try {
+      setLinkLoading(true);
+      const res = await customerStatusService.getLink(selectedRO._id, regenerate);
+      const url = res.data?.data?.url;
+      setStatusLink(url);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success(regenerate ? 'New link copied. The old link no longer works.' : 'Customer link copied');
+      } catch {
+        toast.info('Link ready below. Copy it to send to the customer.');
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not create the customer link');
+    } finally {
+      setLinkLoading(false);
+    }
   };
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(initialForm);
@@ -649,6 +675,64 @@ export default function RepairOrders() {
                   }
                 />
               </DetailSection>
+
+              {!isTechnician && (
+                <DetailSection title="Customer Updates">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => copyStatusLink(false)}
+                      disabled={linkLoading}
+                      className="flex items-center gap-2 rounded-lg bg-[#00C3B4]/15 px-3 py-2 text-sm font-semibold text-[#00C3B4] transition-colors hover:bg-[#00C3B4]/25 disabled:opacity-50"
+                    >
+                      <Copy size={15} />
+                      {linkLoading ? 'Getting link...' : 'Copy customer status link'}
+                    </button>
+                    {statusLink && (
+                      <>
+                        <a
+                          href={statusLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-dark-700"
+                        >
+                          <ExternalLink size={14} /> Open
+                        </a>
+                        <button
+                          onClick={() => copyStatusLink(true)}
+                          disabled={linkLoading}
+                          className="rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-dark-700 hover:text-slate-200"
+                          title="Makes a new link and stops the old one working"
+                        >
+                          New link
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {statusLink && (
+                    <p className="flex items-center gap-2 break-all rounded bg-dark-900 px-3 py-2 font-mono text-xs text-slate-300">
+                      <Link2 size={13} className="shrink-0 text-slate-500" />
+                      {statusLink}
+                    </p>
+                  )}
+
+                  {selectedRO.customerUpdates?.length ? (
+                    [...selectedRO.customerUpdates].reverse().map((update) => (
+                      <div key={update._id || update.createdAt} className="border-b border-dark-700 py-2 last:border-0">
+                        <p className="text-sm text-slate-200">{update.text}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {new Date(update.createdAt).toLocaleString()} · SMS to {update.to || 'no phone on file'}
+                          {update.delivery === 'simulated' ? ' (simulated, no SMS provider yet)' : ''}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-slate-400">
+                      No messages yet. The customer is updated automatically when a part is ordered or its ETA changes.
+                    </p>
+                  )}
+                </DetailSection>
+              )}
 
             </div>
 

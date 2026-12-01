@@ -344,6 +344,14 @@ const isFullyFulfilled = remainingShortage === 0;
                 <div>
                   <h2 className="font-semibold text-white">
                     Sourcing Recommendation {index + 1}
+                    {rec.shortageDetails?.part?.name && (
+                      <span className="font-normal text-slate-400">
+                        {' '}· {rec.shortageDetails.part.name}
+                        {rec.shortageDetails?.requiredQuantity
+                          ? ` (${rec.shortageDetails.requiredQuantity} short)`
+                          : ''}
+                      </span>
+                    )}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {rec.generatedBy === 'agent'
@@ -582,10 +590,23 @@ const isFullyFulfilled = remainingShortage === 0;
                                   {option.availableQuantity} units
                                 </td>
 
-                                <td className="px-4 py-4 font-semibold text-white">
-                                  ₹{(
-                                    option.unitPrice * option.quantity
-                                  ).toLocaleString('en-IN')}
+                                <td className="px-4 py-4">
+                                  {option.quantity > 0 ? (
+                                    <span className="font-semibold text-white">
+                                      ₹{(
+                                        option.unitPrice * option.quantity
+                                      ).toLocaleString('en-IN')}
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="text-slate-300">
+                                        ₹{Number(option.unitPrice || 0).toLocaleString('en-IN')}/unit
+                                      </span>
+                                      <div className="mt-1 text-xs text-slate-500">
+                                        Not in plan
+                                      </div>
+                                    </>
+                                  )}
                                 </td>
 
                                 <td className="px-4 py-4 text-slate-300">
