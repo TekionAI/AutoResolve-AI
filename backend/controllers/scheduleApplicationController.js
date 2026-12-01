@@ -9,6 +9,7 @@ const {
   getDealershipSettings,
   isWithinShift,
 } = require("../services/schedulingService");
+const { sendClientError } = require("../utils/clientError");
 
 const matchesAnyCapability = (capabilities, requiredServices) => {
   return requiredServices.some((service) =>
@@ -473,10 +474,7 @@ const applyScheduleRecommendation = async (req, res) => {
       data: result,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   } finally {
     if (session) {
       await session.endSession();

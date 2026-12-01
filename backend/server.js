@@ -24,6 +24,7 @@ const webhookRoutes = require("./routes/webhookRoutes");
 const demoRoutes = require("./routes/demoRoutes");
 const incomingStockRoutes = require("./routes/incomingStockRoutes");
 const kpiRoutes = require("./routes/kpiRoutes");
+const publicStatusRoutes = require("./routes/publicStatusRoutes");
 const { getAgentHealth } = require("./services/agentHealth");
 const {
   hideServerErrors,
@@ -90,6 +91,8 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/incoming-stock", incomingStockRoutes);
 app.use("/api/kpis", kpiRoutes);
 app.use("/api/demo", demoRoutes);
+// #53: customer live status page (no login; the link's token is the key)
+app.use("/api/public", publicStatusRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({

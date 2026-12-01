@@ -9,6 +9,15 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+# Read ai-service/.env when running locally. Variables already set (Render,
+# Docker, CI, or $env: in PowerShell) win over the file.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+except ImportError:
+    pass
+
 logger = logging.getLogger("uvicorn.error")
 
 class UTF8JSONResponse(JSONResponse):

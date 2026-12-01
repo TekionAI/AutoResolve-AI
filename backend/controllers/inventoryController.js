@@ -1,5 +1,6 @@
 
 const Inventory = require("../models/Inventory");
+const { sendClientError } = require("../utils/clientError");
 
 // Add inventory to the logged-in user's dealership
 const createInventory = async (req, res) => {
@@ -15,10 +16,7 @@ const createInventory = async (req, res) => {
       data: inventory,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -88,10 +86,7 @@ const getInventoryByDealership = async (req, res) => {
       data: inventory,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -131,10 +126,7 @@ const updateInventory = async (req, res) => {
       data: inventory,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
