@@ -9,6 +9,7 @@ const {
   getRepairOrderById,
   updateRepairOrder,
 } = require("../controllers/repairOrderController");
+const { createStatusLink } = require("../controllers/customerStatusController");
 
 const protect = require("../middleware/authMiddleware");
 const authorize = require("../middleware/roleMiddleware");
@@ -39,6 +40,14 @@ router.put(
   protect,
   authorize("Manager", "Service Advisor"),
   updateRepairOrder
+);
+
+// #53: link to the customer's live status page
+router.post(
+  "/:id/status-link",
+  protect,
+  authorize("Manager", "Service Advisor"),
+  createStatusLink
 );
 
 module.exports = router;

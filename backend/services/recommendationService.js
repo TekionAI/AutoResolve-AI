@@ -242,6 +242,23 @@ const generateRecommendationsForRepairOrder = async (
       agent: { trace: [] },
       customerMessage: {},
       alternatePart: {},
+      // The formula plans no booking. Clear any slot left by an earlier agent
+      // plan, or the page shows an old (even past) return slot.
+      proposedSchedule: {
+        repairOrderToMoveForward: null,
+        proposedStart: null,
+        proposedEnd: null,
+        technician: null,
+        serviceBay: null,
+        returnSlot: {
+          partsEta: null,
+          proposedStart: null,
+          proposedEnd: null,
+          technician: null,
+          serviceBay: null,
+          note: "",
+        },
+      },
     };
 
     const recommendation = await Recommendation.findOneAndUpdate(
