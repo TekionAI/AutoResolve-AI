@@ -134,4 +134,4 @@ const startServer = async () => {
   startStallWatcher();
 };
 
-startServer();
+startServer();
