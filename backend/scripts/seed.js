@@ -619,6 +619,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  // #42: the same dealership, parts, suppliers, bays and technicians feed the simulator
+  CATALOGUE: { DEALERSHIPS, PARTS, STOCK, VENDORS, BAYS, TECHNICIANS },
   DEMO_STORE_CODE: "DEMO-PNQ-C",
   DEFAULT_PASSWORD,
   runSeed,
