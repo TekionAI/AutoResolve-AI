@@ -4,3 +4,5 @@ node_modules/
 !.env.example
 dist/
 build/
+# #42: simulator output (re-create with npm run simulate)
+simulation-output/
