@@ -1,4 +1,5 @@
 const ServiceBay = require("../models/ServiceBay");
+const { sendClientError } = require("../utils/clientError");
 
 const createServiceBay = async (req, res) => {
   try {
@@ -13,10 +14,7 @@ const createServiceBay = async (req, res) => {
       data: serviceBay,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 

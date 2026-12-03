@@ -3,7 +3,10 @@
     load_context -> check_inventory --(no shortage)--------------------> finalize
                                    \\-(slow / not enough stock)-> check_alternates
                                     \\-(enough stock)-----------------> decide
-    check_alternates -> decide -> schedule -> draft_message -> finalize
+    check_alternates -> decide -> schedule -> draft_message -> guardrail_check -> finalize
+
+#44: guardrail_check runs deterministic checks on every plan (agent/guardrails.py)
+and repairs or re-plans anything that breaks them before the result leaves.
 
 Every tool call is written to state["trace"], which the response returns so
 the Decision Centre can show the agent's steps (task #24)."""
@@ -15,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Dict, List, Optional, TypedDict
 from zoneinfo import ZoneInfo
 
-from . import planner
+from . import guardrails, planner
 from .llm import llm_decide, llm_provider
 from .scheduling import find_slot
 
@@ -40,6 +43,7 @@ class AgentState(TypedDict, total=False):
     explanation: str
     customerMessage: Optional[str]
     confidence: float
+    guardrails: dict
     trace: Annotated[List[dict], operator.add]
     result: dict
 
@@ -65,7 +69,7 @@ def _duration_minutes(ro: dict) -> int:
 
 def _needs_alternates(shortages: List[dict]) -> bool:
     for s in shortages:
-        allocations = planner.greedy_allocation(s["options"], s["shortfall"])
+        allocations = planner.greedy_allocation(planner.plannable(s["options"]), s["shortfall"])
         allocated = sum(a["quantity"] for a in allocations)
         by_key = {planner.option_key(o): o for o in s["options"]}
         eta = max((by_key[a["key"]]["etaHours"] for a in allocations), default=0)
@@ -108,6 +112,7 @@ def check_inventory(state: AgentState) -> dict:
         str(o["partId"]): o for o in (state["request"].get("shortages") or [])
     }
     fill_rates = None  # #27: loaded once, only if something is short
+    history = None  # #46: same
 
     for part in ro["requiredParts"]:
         started = clock.perf_counter()
@@ -164,6 +169,17 @@ def check_inventory(state: AgentState) -> dict:
             ))
         options = planner.apply_fill_rates(sisters + vendors, fill_rates)
 
+        if history is None:
+            started = clock.perf_counter()
+            history = _load_history(tools, ro)
+            trace.append(_step(
+                "check_source_history",
+                f"Learned from {history['deliveries']} past deliveries and {history['decisions']} manager decisions"
+                + (f"; {len(history['rejectedHere'])} source(s) rejected for this job" if history["rejectedHere"] else ""),
+                started,
+            ))
+        options = planner.apply_history(options, history["sources"], history["rejectedHere"])
+
         shortages.append({
             **part,
             "localAvailable": local["available"],
@@ -174,6 +190,20 @@ def check_inventory(state: AgentState) -> dict:
         })
 
     return {"shortages": shortages, "trace": trace}
+
+
+def _load_history(tools, ro: dict) -> dict:
+    """#46: delivery and decision history. Older tool sets without it (or a
+    database error) mean no learning, never a failed plan."""
+    empty = {"sources": {}, "rejectedHere": [], "deliveries": 0, "decisions": 0}
+    getter = getattr(tools, "get_source_history", None)
+    if getter is None:
+        return empty
+    try:
+        return {**empty, **(getter(ro["dealershipId"], ro["id"]) or {})}
+    except Exception as error:
+        logger.warning("Source history unavailable: %s", error)
+        return empty
 
 
 def route_after_inventory(state: AgentState) -> str:
@@ -247,7 +277,10 @@ def schedule(state: AgentState) -> dict:
     tools, ro, dealership = state["tools"], state["ro"], state["dealership"]
     plan = planner.assemble_plan(state["shortages"], state["decision"])
     plan["costComparison"] = planner.cost_comparison(state["shortages"], plan, _labour_rate(state))  # #28
-    plan["warnings"] = planner.fill_warnings(plan, state["shortages"])  # #27
+    plan["warnings"] = (
+        planner.fill_warnings(plan, state["shortages"])  # #27
+        + planner.history_warnings(plan, state["shortages"])  # #46
+    )
     trace = []
     now = state.get("now") or datetime.now(timezone.utc)
 
@@ -330,6 +363,112 @@ def draft_message(state: AgentState) -> dict:
     }
 
 
+def _now(state: AgentState) -> datetime:
+    return state.get("now") or datetime.now(timezone.utc)
+
+
+def guardrail_check(state: AgentState) -> dict:
+    """#44: check the finished plan against the tool results. Re-plan with
+    the rules planner if an LLM plan breaks a hard rule; otherwise strip
+    only the part that is wrong. The final report goes into the result."""
+    started = clock.perf_counter()
+    shortages, ro, dealership = state["shortages"], state["ro"], state["dealership"]
+    labour_rate = _labour_rate(state)
+    now = _now(state)
+
+    plan = state["plan"]
+    explanation = state.get("explanation") or ""
+    sms = state.get("customerMessage")
+    confidence = state.get("confidence", 0.5)
+    mode = state.get("mode", "rules")
+    note = state.get("llmNote")
+    trace, fixes = [], []
+
+    def run_checks():
+        return guardrails.check_plan(
+            plan=plan, shortages=shortages, ro=ro, now=now,
+            sms=sms, explanation=explanation, labour_rate=labour_rate,
+        )
+
+    report = run_checks()
+    first_violations = list(report["violations"])
+
+    # 1. A plan that orders the wrong thing: start again with the rules planner
+    if guardrails.blocking(report, guardrails.PLAN_CHECKS) and mode == "llm":
+        reasons = "; ".join(v["message"] for v in guardrails.blocking(report, guardrails.PLAN_CHECKS))
+        rules_state = {
+            **state,
+            "decision": planner.rules_decision(shortages, labour_rate),
+            "mode": "rules",
+        }
+        scheduled = schedule(rules_state)
+        rules_state["plan"] = scheduled["plan"]
+        drafted = draft_message(rules_state)
+        trace.extend(scheduled["trace"])
+        plan = scheduled["plan"]
+        explanation, sms, confidence = drafted["explanation"], drafted["customerMessage"], drafted["confidence"]
+        mode = "rules"
+        note = f"LLM plan failed the guardrails ({reasons}); used rules instead"
+        fixes.append("replanned_with_rules")
+        report = run_checks()
+
+    # 2. A bad return slot: drop it, and the wording that quotes it
+    if guardrails.blocking(report, guardrails.SLOT_CHECKS):
+        plan = {**plan, "reschedule": None}
+        sms = planner.rules_sms(ro, dealership, plan)
+        explanation = planner.rules_explanation(ro, shortages, plan)
+        fixes.append("removed_return_slot")
+        report = run_checks()
+
+    if guardrails.blocking(report, guardrails.PULL_CHECKS):
+        plan = {**plan, "pullForward": None}
+        explanation = planner.rules_explanation(ro, shortages, plan)
+        fixes.append("removed_pull_forward")
+        report = run_checks()
+
+    # 3. Wording: fall back to the templates, which only use tool figures
+    if guardrails.blocking(report, guardrails.SMS_CHECKS):
+        sms = planner.rules_sms(ro, dealership, plan)
+        fixes.append("used_template_sms")
+        report = run_checks()
+
+    if guardrails.blocking(report, guardrails.EXPLANATION_CHECKS):
+        explanation = planner.rules_explanation(ro, shortages, plan)
+        fixes.append("used_template_explanation")
+        report = run_checks()
+
+    summary = {
+        "passed": report["passed"],
+        "checks": report["checks"],
+        "violations": report["violations"],
+        "caught": first_violations if fixes else [],
+        "fixes": fixes,
+    }
+    if fixes:
+        step_text = f"{len(first_violations)} problem(s) caught and fixed: {', '.join(fixes)}"
+    elif report["violations"]:
+        step_text = f"All {report['checks']} checks run; {len(report['violations'])} warning(s)"
+    else:
+        step_text = f"All {report['checks']} checks passed"
+    if not report["passed"]:
+        step_text = f"{len(guardrails.blocking(report, set(guardrails.CHECKS)))} check(s) still failing; plan needs a manager's eye"
+        confidence = min(confidence, 0.3)
+    trace.append(_step("guardrail_check", step_text, started))
+
+    update = {
+        "plan": plan,
+        "explanation": explanation,
+        "customerMessage": sms,
+        "confidence": round(float(confidence), 2),
+        "mode": mode,
+        "guardrails": summary,
+        "trace": trace,
+    }
+    if note:
+        update["llmNote"] = note
+    return update
+
+
 def finalize(state: AgentState) -> dict:
     ro = state["ro"]
     if not state.get("shortages"):
@@ -358,6 +497,10 @@ def finalize(state: AgentState) -> dict:
         "customerMessage": {"channel": "sms", "to": ro["customer"].get("phone"), "text": sms} if sms else None,
         "trace": trace,
         "confidence": confidence,
+        # #44: what the guardrails checked, caught and fixed
+        "guardrails": state.get("guardrails") or {
+            "passed": True, "checks": 0, "violations": [], "caught": [], "fixes": [],
+        },
         # Every option the tools found, per short part (the Decision Centre lists them)
         "shortParts": [
             {
@@ -383,6 +526,7 @@ NODES = {
     "decide": decide,
     "schedule": schedule,
     "draft_message": draft_message,
+    "guardrail_check": guardrail_check,
     "finalize": finalize,
 }
 
@@ -405,7 +549,8 @@ def build_graph():
     g.add_edge("check_alternates", "decide")
     g.add_edge("decide", "schedule")
     g.add_edge("schedule", "draft_message")
-    g.add_edge("draft_message", "finalize")
+    g.add_edge("draft_message", "guardrail_check")
+    g.add_edge("guardrail_check", "finalize")
     g.add_edge("finalize", END)
     return g.compile()
 
@@ -428,6 +573,7 @@ def _run_without_langgraph(state: dict) -> dict:
         apply(decide(state))
         apply(schedule(state))
         apply(draft_message(state))
+        apply(guardrail_check(state))
     apply(finalize(state))
     return state
 

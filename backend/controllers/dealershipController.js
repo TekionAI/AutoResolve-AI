@@ -1,5 +1,6 @@
 
 const Dealership = require("../models/Dealership");
+const { sendClientError } = require("../utils/clientError");
 
 // Create a new dealership
 const createDealership = async (req, res) => {
@@ -12,10 +13,7 @@ const createDealership = async (req, res) => {
       data: dealership,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -54,10 +52,7 @@ const getDealershipById = async (req, res) => {
       data: dealership,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 

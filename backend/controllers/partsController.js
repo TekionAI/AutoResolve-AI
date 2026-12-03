@@ -4,6 +4,7 @@ const Inventory = require("../models/Inventory");
 const VendorInventory = require("../models/VendorInventory");
 const RepairOrder = require("../models/RepairOrder");
 const Recommendation = require("../models/Recommendation");
+const { sendClientError } = require("../utils/clientError");
 
 // Create a new part
 const createPart = async (req, res) => {
@@ -32,10 +33,7 @@ const createPart = async (req, res) => {
       data: part,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -77,10 +75,7 @@ const getPartById = async (req, res) => {
       data: part,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -138,10 +133,7 @@ const updatePart = async (req, res) => {
       data: part,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 

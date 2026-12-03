@@ -1,5 +1,6 @@
 
 const VendorInventory = require("../models/VendorInventory");
+const { sendClientError } = require("../utils/clientError");
 
 // Add vendor stock
 const createVendorInventory = async (req, res) => {
@@ -12,10 +13,7 @@ const createVendorInventory = async (req, res) => {
       data: inventory,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -56,10 +54,7 @@ const getVendorInventoryByPart = async (req, res) => {
       data: inventory,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 
@@ -88,10 +83,7 @@ const updateVendorInventory = async (req, res) => {
       data: inventory,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 

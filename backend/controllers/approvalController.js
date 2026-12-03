@@ -1,6 +1,7 @@
 
 const mongoose = require("mongoose");
 const Recommendation = require("../models/Recommendation");
+const { REJECTION_REASONS } = require("../models/Recommendation");
 const RepairOrder = require("../models/RepairOrder");
 
 const reviewRecommendation = async (req, res) => {
@@ -21,6 +22,17 @@ const reviewRecommendation = async (req, res) => {
         message: "Status must be Approved or Rejected",
       });
     }
+
+    // #46: a rejection may say why; the agent learns from it
+    const reason = status === "Rejected" ? req.body?.reason || null : null;
+    if (reason && !REJECTION_REASONS.includes(reason)) {
+      return res.status(400).json({
+        success: false,
+        message: `Reason must be one of: ${REJECTION_REASONS.join(", ")}`,
+      });
+    }
+    const note =
+      status === "Rejected" ? String(req.body?.note || "").trim().slice(0, 300) : "";
 
     const recommendation = await Recommendation.findById(
       recommendationId
@@ -56,6 +68,7 @@ const reviewRecommendation = async (req, res) => {
             status,
             reviewedBy: req.user._id,
             reviewedAt: new Date(),
+            review: { reason, note },
           },
         },
         {
