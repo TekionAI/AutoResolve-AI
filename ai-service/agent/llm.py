@@ -66,7 +66,14 @@ Rules:
 - availableQuantity already allows for each source's delivery record (fillRate =
   share of ordered units it really delivered); never order more than that. Mention
   a source with a fillRate below 0.8 as a risk.
-- Only quote figures that appear in the input.
+- deliveryHours already allows for each source's record of late deliveries
+  (quotedDeliveryHours is what the supplier promised); plan with deliveryHours.
+  learnedFromHistory says what past deliveries and manager decisions taught us:
+  mention it when it changes the choice.
+- Never use a source with rejectedByManagerForThisJob=true while another source
+  has stock: a manager already said no to it for this job.
+- Only quote figures that appear in the input. Never show prices or supplier
+  names in the customerMessage.
 - Balance speed, price and reliability; explain the trade-off in plain words.
 - The explanation is for a service advisor: concrete numbers, no jargon, 3-5 sentences.
 - customerMessage: a short, friendly SMS (under 300 characters) telling the customer
@@ -160,8 +167,11 @@ def _context_for_model(ro: dict, shortages: List[dict], labour_rate: float) -> s
                         "fillRate": o.get("fillRate"),
                         "unitPrice": o["unitPrice"],
                         "deliveryHours": o["etaHours"],
+                        "quotedDeliveryHours": o.get("quotedEtaHours", o["etaHours"]),
                         "reliability": o["reliabilityScore"],
                         "score": o.get("score"),
+                        "learnedFromHistory": o.get("learned") or [],
+                        "rejectedByManagerForThisJob": bool(o.get("rejectedHere")),
                     }
                     for o in s["options"]
                 ],

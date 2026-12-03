@@ -15,6 +15,8 @@ const {
   requiredQuantityFor,
 } = require("../services/stockAllocationService");
 const { applyAlternatePart } = require("../services/alternatePartService");
+const { sendClientError } = require("../utils/clientError");
+const { notifyCustomerOfEtaChange } = require("../services/customerStatusService");
 
 const applyRecommendation = async (req, res) => {
   const session = await mongoose.startSession();
@@ -315,6 +317,7 @@ const applyRecommendation = async (req, res) => {
       result = {
         recommendationId: recommendation._id,
         repairOrderNumber: repairOrder.roNumber,
+        repairOrderId: repairOrder._id,
         partId,
         sourceBreakdown,
         // Kept for the frontend: units now on their way.
@@ -344,16 +347,31 @@ const applyRecommendation = async (req, res) => {
         : `Recommendation applied. ${transferredQuantity} unit(s) are on order and will be added to stock when the receiver checks them in.`;
     });
 
+    // #53: parts are on order, so tell the customer when to expect their
+    // car. Done after the transaction; a failure here is only logged.
+    const latestOrder = (result?.incomingOrders || [])
+      .filter((order) => order.expectedAt)
+      .sort((a, b) => new Date(b.expectedAt) - new Date(a.expectedAt))[0];
+
+    if (latestOrder && !result.allPartsReserved) {
+      try {
+        result.customerUpdate = await notifyCustomerOfEtaChange({
+          incoming: { _id: latestOrder._id, repairOrder: result.repairOrderId },
+          newEta: latestOrder.expectedAt,
+          kind: "parts_ordered",
+        });
+      } catch (notifyError) {
+        console.error("Customer update after applying plan failed:", notifyError.message);
+      }
+    }
+
     return res.status(200).json({
       success: true,
       message: responseMessage,
       data: result,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   } finally {
     await session.endSession();
   }

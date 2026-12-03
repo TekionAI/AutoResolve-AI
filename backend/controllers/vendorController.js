@@ -1,6 +1,7 @@
 
 const mongoose = require("mongoose");
 const Vendor = require("../models/Vendor");
+const { sendClientError } = require("../utils/clientError");
 
 // Create vendor
 const createVendor = async (req, res) => {
@@ -39,10 +40,7 @@ const createVendor = async (req, res) => {
       data: vendor,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return sendClientError(req, res, error);
   }
 };
 

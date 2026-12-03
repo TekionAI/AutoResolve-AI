@@ -5,13 +5,18 @@
 // response: if the status is 500 or above, the real message is logged on the
 // server and the client gets a short generic message plus a reference ID.
 // 4xx messages ("Invalid dealership ID", "User already exists") are written for
-// users on purpose, so they pass through unchanged.
+// users on purpose, so they pass through, unless (#41) they look like a raw
+// database or runtime error, which is logged and replaced the same way.
+// Controllers should send 4xx errors with sendClientError (utils/clientError);
+// this check is the safety net for any that still send error.message.
 
-const crypto = require("crypto");
+const {
+  GENERIC_CLIENT_MESSAGE,
+  looksRaw,
+  newErrorId,
+} = require("../utils/clientError");
 
 const GENERIC_MESSAGE = "Something went wrong. Please try again.";
-
-const newErrorId = () => crypto.randomUUID().slice(0, 8);
 
 const logError = (errorId, req, detail) => {
   console.error(
@@ -32,6 +37,18 @@ const hideServerErrors = (req, res, next) => {
       return originalJson({
         success: false,
         message: GENERIC_MESSAGE,
+        errorId,
+      });
+    }
+
+    // #41: a 4xx that still carries a raw library or runtime message
+    if (res.statusCode >= 400 && body && looksRaw(body.message)) {
+      const errorId = newErrorId();
+      logError(errorId, req, body.message);
+
+      return originalJson({
+        success: false,
+        message: GENERIC_CLIENT_MESSAGE,
         errorId,
       });
     }
