@@ -85,10 +85,12 @@ const buildCombinedPlan = (rankedOptions, requiredQuantity) => {
   };
 };
 
+// excludeDealershipIds: sister stores that declined this request (#51)
 const findSourceOptions = async (
   dealershipId,
   partId,
-  requiredQuantity
+  requiredQuantity,
+  { excludeDealershipIds = [] } = {}
 ) => {
   const part = await Part.findById(partId);
 
@@ -98,7 +100,7 @@ const findSourceOptions = async (
 
   const sisterStock = await Inventory.find({
     part: partId,
-    dealership: { $ne: dealershipId },
+    dealership: { $ne: dealershipId, $nin: excludeDealershipIds },
   }).populate("dealership");
 
   const vendorStock = await VendorInventory.find({

@@ -66,7 +66,9 @@ const incomingStockSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["Ordered", "In Transit", "Partially Received", "Received"],
+      // #51: "Awaiting Approval" = a sister store has not agreed yet;
+      // "Declined" = it said no (or did not answer in time)
+      enum: ["Awaiting Approval", "Ordered", "In Transit", "Partially Received", "Received", "Declined"],
       required: true,
     },
     expectedAt: { type: Date, default: null },
@@ -74,6 +76,19 @@ const incomingStockSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       default: null,
+    },
+    // #51: the sister store's answer to the transfer request
+    transfer: {
+      status: {
+        type: String,
+        enum: ["Pending", "Approved", "Declined", "Expired"],
+      },
+      requestedAt: { type: Date },
+      // Transfer time the plan was based on; the ETA starts at approval
+      transferHours: { type: Number, default: null },
+      respondedAt: { type: Date, default: null },
+      respondedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+      reason: { type: String, trim: true, default: "" },
     },
     receipts: [receiptSchema],
     // Every ETA change reported by the supplier (task #21).
@@ -104,10 +119,16 @@ incomingStockSchema.virtual("outstandingQuantity").get(function () {
 
 incomingStockSchema.index({ dealership: 1, status: 1, expectedAt: 1 });
 incomingStockSchema.index({ repairOrder: 1, part: 1, status: 1 });
+incomingStockSchema.index({ sourceDealership: 1, status: 1 });
 
-const OPEN_STATUSES = ["Ordered", "In Transit", "Partially Received"];
+// Counted as "on order" (so no second plan is made for the same units).
+// Includes requests a sister store has not answered yet (#51).
+const OPEN_STATUSES = ["Awaiting Approval", "Ordered", "In Transit", "Partially Received"];
+// Actually on its way: what a Receiver can check in or a supplier can delay.
+const RECEIVABLE_STATUSES = ["Ordered", "In Transit", "Partially Received"];
 
 const IncomingStock = mongoose.model("IncomingStock", incomingStockSchema);
 
 module.exports = IncomingStock;
 module.exports.OPEN_STATUSES = OPEN_STATUSES;
+module.exports.RECEIVABLE_STATUSES = RECEIVABLE_STATUSES;

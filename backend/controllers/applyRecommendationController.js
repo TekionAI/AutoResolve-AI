@@ -7,6 +7,8 @@ const Inventory = require("../models/Inventory");
 const VendorInventory = require("../models/VendorInventory");
 const IncomingStock = require("../models/IncomingStock");
 const Part = require("../models/Parts");
+const Dealership = require("../models/Dealership");
+const { readConfig: transferConfig } = require("../services/transferService");
 const {
   allocateFreeStock,
   heldFor,
@@ -141,6 +143,9 @@ const applyRecommendation = async (req, res) => {
       }
 
       // Step 1: Deduct stock from every allocated source (it has left them).
+      // #51: a sister store must agree first. Its stock is only checked
+      // here; it is deducted when that store's Manager approves.
+      const needsApproval = transferConfig().required;
       const sourceBreakdown = [];
       let transferredQuantity = 0;
 
@@ -172,10 +177,12 @@ const applyRecommendation = async (req, res) => {
             );
           }
 
-          sisterStock.quantity -= quantity;
-          sisterStock.lastStockUpdate = new Date();
+          if (!needsApproval) {
+            sisterStock.quantity -= quantity;
+            sisterStock.lastStockUpdate = new Date();
 
-          await sisterStock.save({ session });
+            await sisterStock.save({ session });
+          }
         } else {
           const vendorStock = await VendorInventory.findOne({
             vendor: source.vendor,
@@ -227,6 +234,10 @@ const applyRecommendation = async (req, res) => {
       const incomingOrders = await IncomingStock.create(
         validatedSources.map(({ source, quantity }) => {
           const hours = Number(source.estimatedDeliveryHours);
+          const hasHours =
+            source.estimatedDeliveryHours != null && Number.isFinite(hours);
+          const awaiting =
+            needsApproval && source.sourceType === "Sister Dealership";
 
           return {
             dealership: dealershipId,
@@ -241,12 +252,25 @@ const applyRecommendation = async (req, res) => {
             vendor: source.sourceType === "Vendor" ? source.vendor : null,
             sourceName: source.sourceName || "",
             orderedQuantity: quantity,
-            status:
-              source.sourceType === "Vendor" ? "Ordered" : "In Transit",
+            status: awaiting
+              ? "Awaiting Approval"
+              : source.sourceType === "Vendor"
+                ? "Ordered"
+                : "In Transit",
+            // #51: no ETA until the sister store agrees to send it
             expectedAt:
-              source.estimatedDeliveryHours != null && Number.isFinite(hours)
+              !awaiting && hasHours
                 ? new Date(now.getTime() + hours * 3600000)
                 : null,
+            ...(awaiting
+              ? {
+                  transfer: {
+                    status: "Pending",
+                    requestedAt: now,
+                    transferHours: hasHours ? hours : null,
+                  },
+                }
+              : {}),
             orderedBy: req.user._id,
           };
         }),
@@ -274,33 +298,75 @@ const applyRecommendation = async (req, res) => {
       const allPartsReserved =
         updatedOrder.status === "Ready for Service";
 
+      const awaitingOrders = incomingOrders.filter(
+        (item) => item.status === "Awaiting Approval"
+      );
+      const shippingOrders = incomingOrders.filter(
+        (item) => item.status !== "Awaiting Approval"
+      );
+      const awaitingNames = awaitingOrders
+        .map((item) => item.sourceName || "sister store")
+        .join(", ");
+
       if (updatedOrder.status === "Waiting for Parts") {
         updatedOrder.isBlocked = true;
-        updatedOrder.blockedReason =
-          "Parts on order - waiting for the receiver to check them in";
+        updatedOrder.blockedReason = awaitingOrders.length
+          ? `Waiting for ${awaitingNames} to approve the parts transfer`
+          : "Parts on order - waiting for the receiver to check them in";
         await updatedOrder.save({ session });
       }
 
       // Step 4: Tell the Receivers what to expect.
       const part = await Part.findById(partId).select("name partNumber").session(session);
-      const sourceNames = sourceBreakdown
-        .map((item) => item.sourceName || item.sourceType)
-        .join(", ");
 
-      await notifyStaff(
-        dealershipId,
-        ["Receiver"],
-        {
-          type: "INCOMING_STOCK",
-          title: "Incoming stock expected",
-          message: `${transferredQuantity} x ${part?.name || "part"} expected from ${sourceNames} for repair order ${repairOrder.roNumber}.`,
-          relatedEntity: {
-            entityType: "IncomingStock",
-            entityId: incomingOrders[0]._id,
+      if (shippingOrders.length) {
+        const shippingQuantity = shippingOrders.reduce(
+          (total, item) => total + item.orderedQuantity,
+          0
+        );
+        const sourceNames = shippingOrders
+          .map((item) => item.sourceName || item.sourceType)
+          .join(", ");
+
+        await notifyStaff(
+          dealershipId,
+          ["Receiver"],
+          {
+            type: "INCOMING_STOCK",
+            title: "Incoming stock expected",
+            message: `${shippingQuantity} x ${part?.name || "part"} expected from ${sourceNames} for repair order ${repairOrder.roNumber}.`,
+            relatedEntity: {
+              entityType: "IncomingStock",
+              entityId: shippingOrders[0]._id,
+            },
           },
-        },
-        session
-      );
+          session
+        );
+      }
+
+      // #51: ask each sister store's Manager to approve its part.
+      if (awaitingOrders.length) {
+        const requester = await Dealership.findById(dealershipId)
+          .select("name")
+          .session(session);
+
+        for (const order of awaitingOrders) {
+          await notifyStaff(
+            order.sourceDealership,
+            ["Manager"],
+            {
+              type: "TRANSFER_REQUEST",
+              title: "Parts transfer request",
+              message: `${requester?.name || "A sister store"} asks for ${order.orderedQuantity} x ${part?.name || "part"} for repair order ${repairOrder.roNumber}. Approve or decline it on your dashboard.`,
+              relatedEntity: {
+                entityType: "IncomingStock",
+                entityId: order._id,
+              },
+            },
+            session
+          );
+        }
+      }
 
       // Step 5: Mark the recommendation as applied.
       recommendation.status = "Applied";
@@ -338,13 +404,22 @@ const applyRecommendation = async (req, res) => {
             onOrder
         ),
         allPartsReserved,
+        // #51: requests sent to sister stores, not shipped until approved
+        awaitingApproval: awaitingOrders.map((item) => ({
+          _id: item._id,
+          sourceName: item.sourceName,
+          quantity: item.orderedQuantity,
+        })),
         repairOrderStatus: updatedOrder.status,
         recommendationStatus: recommendation.status,
       };
 
       responseMessage = allPartsReserved
         ? "Recommendation applied. Free stock covered this job and it is ready for service."
-        : `Recommendation applied. ${transferredQuantity} unit(s) are on order and will be added to stock when the receiver checks them in.`;
+        : awaitingOrders.length
+          ? `Recommendation applied. Transfer request sent to ${awaitingNames}; the parts ship once their manager approves.` +
+            (shippingOrders.length ? " The rest is on order." : "")
+          : `Recommendation applied. ${transferredQuantity} unit(s) are on order and will be added to stock when the receiver checks them in.`;
     });
 
     // #53: parts are on order, so tell the customer when to expect their

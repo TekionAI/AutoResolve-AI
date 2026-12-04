@@ -1,7 +1,8 @@
 const mongoose = require("mongoose");
 
 const IncomingStock = require("../models/IncomingStock");
-const { OPEN_STATUSES } = require("../models/IncomingStock");
+// #51: requests a sister store has not approved yet are not on their way
+const { RECEIVABLE_STATUSES: OPEN_STATUSES } = require("../models/IncomingStock");
 const Inventory = require("../models/Inventory");
 require("../models/Parts");
 require("../models/Vendor");
@@ -16,6 +17,7 @@ const {
 } = require("../services/stallWatcher");
 const { sendClientError } = require("../utils/clientError");
 const { notifyCustomerOfEtaChange } = require("../services/customerStatusService");
+const { emitArcEvent } = require("../services/arcEventService");
 
 const httpError = (statusCode, message) => {
   const error = new Error(message);
@@ -298,6 +300,26 @@ const updateIncomingEta = async (req, res) => {
     }
 
     const told = customerUpdate && !customerUpdate.skipped;
+
+    // #49: tell Tekion ARC the part's new ETA (never blocks this request)
+    await emitArcEvent("parts.eta_changed", {
+      dealershipId: incoming.dealership,
+      repairOrder: incoming.repairOrder?._id || null,
+      roNumber: incoming.repairOrder?.roNumber || null,
+      summary: `${incoming.part?.name || "Part"} now due ${newEta.toISOString()}` + (reason ? ` (${reason})` : ""),
+      data: {
+        roNumber: incoming.repairOrder?.roNumber || null,
+        incomingStockId: String(incoming._id),
+        part: { partNumber: incoming.part?.partNumber || null, name: incoming.part?.name || null },
+        quantity: Math.max(0, incoming.orderedQuantity - incoming.receivedQuantity - incoming.damagedQuantity),
+        source: { type: incoming.sourceType, name: incoming.sourceName || null },
+        previousEta: previousEta ? new Date(previousEta).toISOString() : null,
+        newEta: newEta.toISOString(),
+        reason: reason || null,
+        agentAction: agent?.action || null,
+      },
+      now,
+    });
 
     return res.status(200).json({
       success: true,

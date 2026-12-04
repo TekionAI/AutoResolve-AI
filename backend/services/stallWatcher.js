@@ -489,15 +489,27 @@ const respondToDeliverySlip = async ({
 
 // One full pass. Safe to call any time; repeated calls do not repeat alerts.
 const scanOnce = async ({ now = new Date(), config = readConfig() } = {}) => {
+  // #51: a sister store that does not answer in time counts as a no
+  const { expireStaleTransfers } = require("./transferService");
+  const transfersExpired = await expireStaleTransfers(now);
   const resolved = await resolveClearedStalls(now, config.overdueGraceMinutes);
   const parts = await handlePartsStalls(now, config.graceMinutes);
   const overdueDetected = await handleOverdueDeliveries(now, config.overdueGraceMinutes);
 
-  return { ...parts, overdueDetected, resolved };
+  return { ...parts, overdueDetected, resolved, transfersExpired };
 };
 
 let timer = null;
 let running = false;
+// #56: what the ops panel shows about the watcher
+let activeConfig = null;
+let lastScan = null;
+
+const getWatcherStatus = () => ({
+  enabled: Boolean(activeConfig),
+  intervalSeconds: activeConfig?.intervalSeconds ?? readConfig().intervalSeconds,
+  lastScan,
+});
 
 // Starts the background loop (called once from server.js).
 const startStallWatcher = (config = readConfig()) => {
@@ -510,18 +522,22 @@ const startStallWatcher = (config = readConfig()) => {
   const tick = async () => {
     if (running) return; // never overlap scans
     running = true;
+    const started = Date.now();
     try {
       const result = await scanOnce({ config });
-      if (result.stallsDetected || result.plansGenerated || result.overdueDetected || result.resolved) {
+      lastScan = { at: new Date(), durationMs: Date.now() - started, ok: true, result };
+      if (result.stallsDetected || result.plansGenerated || result.overdueDetected || result.resolved || result.transfersExpired) {
         console.log("Stall watcher:", JSON.stringify(result));
       }
     } catch (error) {
       console.error("Stall watcher scan failed:", error.message);
+      lastScan = { at: new Date(), durationMs: Date.now() - started, ok: false, error: error.message };
     } finally {
       running = false;
     }
   };
 
+  activeConfig = config;
   timer = setInterval(tick, config.intervalSeconds * 1000);
   timer.unref?.();
   console.log(
@@ -534,6 +550,7 @@ const startStallWatcher = (config = readConfig()) => {
 const stopStallWatcher = () => {
   if (timer) clearInterval(timer);
   timer = null;
+  activeConfig = null;
 };
 
 module.exports = {
@@ -548,4 +565,5 @@ module.exports = {
   scanOnce,
   startStallWatcher,
   stopStallWatcher,
+  getWatcherStatus,
 };

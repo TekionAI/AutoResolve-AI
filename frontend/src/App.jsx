@@ -24,6 +24,8 @@ import Scheduling from './pages/Scheduling';
 import Analytics from './pages/Analytics';
 import Users from './pages/Users';
 import Receiving from './pages/Receiving';
+import ArcEventLog from './pages/ArcEventLog';
+import OpsPanel from './pages/OpsPanel';
 
 function RoleRoute({ allowedRoles, children }) {
   const { user, loading } = useAuth();
@@ -96,6 +98,18 @@ export default function App() {
         <Route path="vendors" element={
           <RoleRoute allowedRoles={['Manager', 'Service Advisor']}>
             <Vendors />
+          </RoleRoute>
+        } />
+
+        <Route path="ops" element={
+          <RoleRoute allowedRoles={['Manager']}>
+            <OpsPanel />
+          </RoleRoute>
+        } />
+
+        <Route path="arc-events" element={
+          <RoleRoute allowedRoles={['Manager', 'Service Advisor']}>
+            <ArcEventLog />
           </RoleRoute>
         } />
 

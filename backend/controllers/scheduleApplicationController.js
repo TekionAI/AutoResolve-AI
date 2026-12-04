@@ -10,6 +10,7 @@ const {
   isWithinShift,
 } = require("../services/schedulingService");
 const { sendClientError } = require("../utils/clientError");
+const { emitArcEvent } = require("../services/arcEventService");
 
 const matchesAnyCapability = (capabilities, requiredServices) => {
   return requiredServices.some((service) =>
@@ -463,6 +464,32 @@ const applyScheduleRecommendation = async (req, res) => {
         returnBooking,
         recommendation: updatedRecommendation,
       };
+    });
+
+    // #49: tell Tekion ARC the schedule changed (never blocks this request)
+    const slot = (schedule) => ({
+      start: schedule.scheduledStart ? new Date(schedule.scheduledStart).toISOString() : null,
+      end: schedule.scheduledEnd ? new Date(schedule.scheduledEnd).toISOString() : null,
+      technician: String(schedule.technician),
+      serviceBay: String(schedule.serviceBay),
+    });
+    await emitArcEvent("schedule.resequenced", {
+      dealershipId: result.repairOrder.dealership,
+      repairOrder: result.repairOrder._id,
+      roNumber: result.repairOrder.roNumber,
+      summary: result.returnBooking
+        ? `${result.repairOrder.roNumber} pulled forward; ${result.returnBooking.repairOrder.roNumber} rebooked after its parts arrive`
+        : `${result.repairOrder.roNumber} pulled forward`,
+      data: {
+        reason: result.recommendation?.explanation || null,
+        pulledForward: { roNumber: result.repairOrder.roNumber, ...slot(result.schedule) },
+        rebooked: result.returnBooking
+          ? {
+              roNumber: result.returnBooking.repairOrder.roNumber,
+              ...(result.returnBooking.schedule ? slot(result.returnBooking.schedule) : {}),
+            }
+          : null,
+      },
     });
 
     return res.status(200).json({
