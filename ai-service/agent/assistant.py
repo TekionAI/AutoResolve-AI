@@ -76,10 +76,15 @@ def extract_part_query(question: str) -> str:
 def detect_intent(question: str) -> Tuple[str, Optional[str]]:
     q = question.lower()
     ro = RO_PATTERN.search(question)
+    if ro and re.search(r"\b(warrant\w*|covered|coverage|claim)\b", q):
+        return "ro_warranty", ro.group(0).upper()  # #37
     if ro:
         return "repair_order", ro.group(0).upper()
     if re.search(r"\b(hi|hello|hey|help|what can you do)\b", q) and len(q.split()) <= 5:
         return "help", None
+    # #37: warranty policy questions go to the policy RAG
+    if re.search(r"\b(warrant\w*|guarantee\w*|covered|coverage|goodwill|aftermarket|genuine|superseded|reman\w*|claims?|wear and tear)\b", q):
+        return "warranty", None
     if re.search(r"\b(late|overdue|delayed|delay|slipped)\b", q) and re.search(r"deliver|part|order|vendor|eta|arriv|suppl", q):
         return "deliveries", "late"
     if re.search(r"\b(arriv\w*|deliver\w*|incoming|on order|eta|expected|receiv\w*)\b", q):
@@ -250,8 +255,23 @@ HELP = (
     "• Do we have front brake pads? (here, sister stores and vendors)\n"
     "• Which deliveries are late? / What arrives today?\n"
     "• What is waiting for approval? / Who is free right now?\n"
+    "• Are brake pads covered under warranty? (answers cite the policy clause)\n"
     "I only read data: approving, ordering and booking stay with you in the app."
 )
+
+
+def answer_ro_warranty(check: Optional[dict], ro_number: str) -> str:
+    """#37: the warranty check for one repair order, in a few lines."""
+    if not check:
+        return f"I can't find {ro_number} at this dealership."
+    elig = check["eligibility"]
+    lines = [f"{check['roNumber']} · {check['vehicle']}: {elig['label']} [{elig['citation']}]"]
+    for item in check["items"]:
+        qty = f" x {item['quantity']}" if item.get("quantity") else ""
+        lines.append(f"• {item['name']}{qty}: {item['label']} [{', '.join(item['citations'])}]")
+    lines.extend(f"• {note}" for note in elig["notes"])
+    lines.append("Full check with the clause text: Repair Orders → open the RO → Warranty.")
+    return "\n".join(lines)
 
 
 def records_from(value) -> List[dict]:
@@ -266,8 +286,16 @@ def records_from(value) -> List[dict]:
 
 
 def answer_with_rules(question: str, tools) -> dict:
-    tz = tools.tz
+    tz = getattr(tools, "tz", None)
     intent, arg = detect_intent(question)
+    if intent == "ro_warranty":
+        data = tools.warranty_check(arg)
+        text = answer_ro_warranty(data, arg)
+        records = records_from({"ro": data["roNumber"]}) if data else []
+        if data:
+            records += [{"type": "policy", **c} for c in data["clauses"].values()]
+        return {"answer": text, "mode": "rules", "intent": intent, "source": "policy",
+                "records": records, "toolCalls": [intent]}
     if intent == "repair_order":
         data = tools.repair_order(arg)
         text = answer_repair_order(data, arg, tz)
@@ -410,12 +438,42 @@ def unsupported_repair_orders(answer: str, seen: list) -> List[str]:
     return sorted({m.upper() for m in RO_PATTERN.findall(answer)} - known)
 
 
+def answer_warranty(question: str, provider: Optional[str] = None) -> dict:
+    from . import rag
+
+    result = rag.answer(question, provider=provider)
+    out = {
+        "answer": result["answer"],
+        "mode": "llm" if result["mode"] == "llm" else "rules",
+        "source": "policy",
+        "intent": "warranty",
+        "records": [{"type": "policy", **c} for c in result["citations"]],
+        "toolCalls": ["warranty_policy"],
+        "suggestions": ["Does an aftermarket part void the warranty?", "Is a reman AC compressor covered?",
+                        "How long is the warranty?"],
+    }
+    if provider:
+        out["provider"] = provider
+    if result.get("note"):
+        out["note"] = result["note"]
+    return out
+
+
 def ask(question: str, tools, history: Optional[List[dict]] = None, user: Optional[dict] = None,
         provider: Optional[str] = None) -> dict:
     """Entry point. provider is llm.llm_provider() (None = rules only)."""
     question = (question or "").strip()
     history = history or []
     user = user or {}
+
+    # #37: policy questions are answered from the warranty policies, with
+    # clause citations (RAG); live dealership data isn't needed for them.
+    intent = detect_intent(question)[0]
+    if intent == "warranty":
+        return answer_warranty(question, provider)
+    if intent == "ro_warranty":
+        # coverage verdicts come from rules, never from a model
+        return {**answer_with_rules(question, tools), "suggestions": SUGGESTIONS[:3]}
 
     if provider:
         try:

@@ -10,6 +10,7 @@ const {
   updateRepairOrder,
 } = require("../controllers/repairOrderController");
 const { createStatusLink } = require("../controllers/customerStatusController");
+const { checkWarranty } = require("../controllers/warrantyController");
 
 const protect = require("../middleware/authMiddleware");
 const authorize = require("../middleware/roleMiddleware");
@@ -48,6 +49,14 @@ router.post(
   protect,
   authorize("Manager", "Service Advisor"),
   createStatusLink
+);
+
+// #37: warranty check (rules over the warranty policies, with clause citations)
+router.post(
+  "/:id/warranty-check",
+  protect,
+  authorize("Manager", "Service Advisor"),
+  checkWarranty
 );
 
 module.exports = router;
