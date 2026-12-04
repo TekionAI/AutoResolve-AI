@@ -15,6 +15,7 @@ import {
   PackageCheck,
   Webhook,
   Activity,
+  Building2,
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -31,6 +32,7 @@ const navItems = [
   { icon: CalendarClock, label: 'Smart Scheduling', path: '/scheduling', roles: ['Manager', 'Service Advisor'] },
   { icon: Webhook, label: 'ARC Event Log', path: '/arc-events', roles: ['Manager', 'Service Advisor'] },
   { icon: LineChart, label: 'Analytics', path: '/analytics', roles: ['Manager'] },
+  { icon: Building2, label: 'Dealer Group', path: '/group', roles: ['Manager'] },
   { icon: Users, label: 'Users', path: '/users', roles: ['Manager'] },
   { icon: Activity, label: 'Ops Panel', path: '/ops', roles: ['Manager'] },
 ];

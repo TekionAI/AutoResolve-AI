@@ -284,6 +284,59 @@ def agent_resolve(request: AgentRequest):
         raise HTTPException(status_code=500, detail="Agent failed to build a plan")
 
 
+# ---------------------------------------------------------------------------
+# #36: plan one store's day with OR-Tools (2 s limit) and a greedy fallback.
+# Read-only: returns a proposed plan; nothing is booked.
+# ---------------------------------------------------------------------------
+class DayPlanRequest(BaseModel):
+    dealershipId: str = Field(min_length=12, max_length=64)
+    # YYYY-MM-DD in the dealership's time zone; defaults to today there
+    day: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    # Skip OR-Tools (e.g. to compare it with the fallback in a demo)
+    forceGreedy: bool = False
+
+
+@api.post("/schedule/optimize-day")
+def optimize_day(request: DayPlanRequest):
+    from datetime import date, datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    try:
+        from agent.day_solver import solve_day
+        from agent.db import AgentNotConfigured, get_db
+        from agent.tools import AgentTools
+    except ImportError:
+        logger.exception("Agent packages missing")
+        raise HTTPException(status_code=503, detail="Agent is not installed on this service")
+
+    try:
+        now = datetime.now(timezone.utc)
+        tools = AgentTools(get_db())
+        dealership = tools.load_dealership(request.dealershipId)
+        if not dealership:
+            raise HTTPException(status_code=404, detail="Dealership not found")
+
+        try:
+            day = date.fromisoformat(request.day) if request.day else now.astimezone(ZoneInfo(dealership["timeZone"])).date()
+        except ValueError:
+            raise HTTPException(status_code=422, detail="day must be a real date (YYYY-MM-DD)")
+
+        data = tools.load_day_plan_data(request.dealershipId, day, now)
+        plan = solve_day(
+            data["jobs"], data["technicians"], data["bays"], data["fixed"],
+            dealership["timeZone"], dealership["weeklyOffs"], now,
+            day=day, force_greedy=request.forceGreedy,
+        )
+        return {"success": True, **plan}
+    except HTTPException:
+        raise
+    except AgentNotConfigured:
+        raise HTTPException(status_code=503, detail="Agent is not configured (MONGODB_URI missing)")
+    except Exception:
+        logger.exception("Day planning failed")
+        raise HTTPException(status_code=500, detail="Could not plan the day")
+
+
 class LearningRequest(BaseModel):
     dealershipId: str = Field(min_length=12, max_length=64)
 
