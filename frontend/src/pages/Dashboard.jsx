@@ -5,6 +5,8 @@ import { scheduleService } from '../services/scheduleService';
 import StatCard from '../components/common/StatCard';
 import Loading from '../components/common/Loading';
 import LiveKpiTiles from '../components/common/LiveKpiTiles';
+import TomorrowRiskCard from '../components/common/TomorrowRiskCard';
+import TransferRequestsCard from '../components/common/TransferRequestsCard';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 import { demoService } from '../services/demoService';
 import { toast } from 'react-toastify';
@@ -258,6 +260,12 @@ export default function Dashboard() {
 
       {/* Task #30: live, measured KPIs for today */}
       <LiveKpiTiles />
+
+      {/* Task #47: evening pre-flight parts check of tomorrow's bookings */}
+      <TomorrowRiskCard />
+
+      {/* Task #51: sister-store transfer requests (approve / decline) */}
+      <TransferRequestsCard />
 
       {/* KPI Cards */}
 

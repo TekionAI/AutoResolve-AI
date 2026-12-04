@@ -13,6 +13,8 @@ import {
   Users,
   Settings,
   PackageCheck,
+  Webhook,
+  Activity,
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -27,8 +29,10 @@ const navItems = [
   { icon: Truck, label: 'Vendors', path: '/vendors', roles: ['Manager', 'Service Advisor'] },
   { icon: BrainCircuit, label: 'AI Decision Centre', path: '/ai-decision-centre', roles: ['Manager', 'Service Advisor'] },
   { icon: CalendarClock, label: 'Smart Scheduling', path: '/scheduling', roles: ['Manager', 'Service Advisor'] },
+  { icon: Webhook, label: 'ARC Event Log', path: '/arc-events', roles: ['Manager', 'Service Advisor'] },
   { icon: LineChart, label: 'Analytics', path: '/analytics', roles: ['Manager'] },
   { icon: Users, label: 'Users', path: '/users', roles: ['Manager'] },
+  { icon: Activity, label: 'Ops Panel', path: '/ops', roles: ['Manager'] },
 ];
 
 export default function Sidebar({ isOpen, toggle }) {

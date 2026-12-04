@@ -19,7 +19,7 @@ from typing import Annotated, Any, Dict, List, Optional, TypedDict
 from zoneinfo import ZoneInfo
 
 from . import guardrails, planner
-from .llm import llm_decide, llm_provider
+from .llm import llm_decide, llm_provider, take_last_usage
 from .scheduling import find_slot
 
 logger = logging.getLogger("uvicorn.error")
@@ -39,6 +39,7 @@ class AgentState(TypedDict, total=False):
     decision: dict
     mode: str
     llmNote: Optional[str]
+    llmUsage: Optional[dict]  # #56: tokens used, for the ops panel
     plan: dict
     explanation: str
     customerMessage: Optional[str]
@@ -143,10 +144,15 @@ def check_inventory(state: AgentState) -> dict:
 
         started = clock.perf_counter()
         sisters = tools.check_sister_stores(dealership, part["partId"], part["unitPrice"])
+        # #51: never ask a store again that already declined this transfer
+        declined = {str(i) for i in ((override or {}).get("excludeSourceIds") or [])}
+        skipped = [o for o in sisters if str(o["sourceId"]) in declined]
+        sisters = [o for o in sisters if str(o["sourceId"]) not in declined]
         trace.append(_step(
             "check_sister_stores",
             f"{part['name']}: {len(sisters)} sister store(s) with stock"
-            + (f" (best: {min(sisters, key=lambda o: o['etaHours'])['sourceName']})" if sisters else ""),
+            + (f" (best: {min(sisters, key=lambda o: o['etaHours'])['sourceName']})" if sisters else "")
+            + (f"; skipped {', '.join(o['sourceName'] for o in skipped)} (declined the transfer)" if skipped else ""),
             started,
         ))
 
@@ -240,15 +246,27 @@ def decide(state: AgentState) -> dict:
     if provider:
         started = clock.perf_counter()
         try:
+            take_last_usage()  # clear anything left on this thread
             decision = llm_decide(state["ro"], shortages, labour_rate)
+            usage = take_last_usage()
             ok, reason = planner.validate_decision(decision, shortages)
             if ok:
                 return {
                     "decision": decision,
                     "mode": "llm",
+                    "llmUsage": usage,
                     "trace": [_step("llm_decide", f"{provider} chose the plan", started)],
                 }
             note = f"LLM answer rejected ({reason}); used rules instead"
+            # The tokens were still spent, so they still count
+            decision = planner.rules_decision(shortages, labour_rate)
+            return {
+                "decision": decision,
+                "mode": "rules",
+                "llmNote": note,
+                "llmUsage": usage,
+                "trace": [_step("llm_decide", note, started)],
+            }
         except Exception as error:  # network, key, quota, bad output...
             logger.warning("Agent LLM step failed: %s", error)
             note = "LLM unavailable; used rules instead"
@@ -515,6 +533,8 @@ def finalize(state: AgentState) -> dict:
     }
     if state.get("llmNote"):
         result["note"] = state["llmNote"]
+    if state.get("llmUsage"):
+        result["llmUsage"] = state["llmUsage"]
     return {"result": result}
 
 

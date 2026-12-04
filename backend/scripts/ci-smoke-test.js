@@ -24,6 +24,8 @@
  *  10. the Simulate stall demo button; a reset also reloads the alternate
  *      parts and delivery history (#40); with AGENT_ENABLED=true the plan
  *      comes from the LangGraph agent, with its trace (#39)
+ *  11. the evening pre-flight check finds tomorrow's booking that will stall,
+ *      learns that brake jobs need discs, and alerts the team (#47)
  *
  * Run inside the backend container:
  *   docker compose exec -T backend node scripts/ci-smoke-test.js
@@ -47,10 +49,12 @@ const IncomingStock = require("../models/IncomingStock");
 const Notification = require("../models/Notification");
 const StallEvent = require("../models/StallEvent");
 const PartCrossReference = require("../models/PartCrossReference");
+const ArcEvent = require("../models/ArcEvent");
 const { scanOnce } = require("../services/stallWatcher");
 const { signBody } = require("../services/arcWebhookService");
 const { agentEnabled } = require("../services/agentService");
-const { runSeed, resolveDemoDay } = require("./seed");
+const { runSeed, resolveDemoDay, nextWorkingDay: seedNextDay } = require("./seed");
+const { nextWorkingDay: preflightNextDay } = require("../services/preflightService");
 
 const API_URL = process.env.SMOKE_API_URL || "http://127.0.0.1:5000/api";
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -1111,7 +1115,287 @@ const run = async () => {
     "a second click without reset opens the next scripted order"
   );
 
-  console.log("\nSMOKE TEST PASSED: transactions, receiving, cancelling, booking, job completion, ARC webhook, mid-job stalls, resequencing and the demo button work end to end.");
+  // [11] #47: evening pre-flight check of tomorrow's bookings
+  console.log("\n[11] Pre-flight parts check for tomorrow (#47)");
+  const seededTomorrow = seedNextDay(resolveDemoDay()).toISODate();
+  const checkedTomorrow = preflightNextDay(new Date(), "Asia/Kolkata", [7]).toISODate();
+  if (seededTomorrow !== checkedTomorrow) {
+    // On a Sunday the seed books Tuesday while the check looks at Monday
+    console.log(`  skip - seeded bookings are for ${seededTomorrow}, the check looks at ${checkedTomorrow}`);
+  } else {
+    const preflightRun = await api("/preflight/run", { method: "POST", token: demoToken, body: "{}" });
+    expect(
+      preflightRun.status === 200 && preflightRun.body.data?.summary?.bookings === 4,
+      `the check runs on tomorrow's 4 bookings (${detail(preflightRun)})`
+    );
+
+    const tomorrowCheck = await api("/preflight/tomorrow", { token: demoToken });
+    const bookingsTomorrow = tomorrowCheck.body.data?.bookings || [];
+    const brakeTomorrow = bookingsTomorrow.find((b) => b.roNumber === "RO-DEMO-1018");
+    expect(
+      brakeTomorrow?.risk === "at-risk" && brakeTomorrow.parts.some((p) => p.status === "short"),
+      "RO-DEMO-1018 is flagged: it would stall tomorrow without brake pads"
+    );
+    expect(
+      brakeTomorrow?.likelyExtras?.some((x) => x.partNumber === "DEMO-BRK-DSC"),
+      "the check learned that brake jobs here also need discs, and suggests them"
+    );
+    expect(
+      bookingsTomorrow.filter((b) => b.risk === "ok").length >= 2,
+      "bookings with all their parts held are shown as ready"
+    );
+    const demoStore = await Dealership.findOne({ dealershipCode: "DEMO-PNQ-C" });
+    const brakeRo = await RepairOrder.findOne({ roNumber: "RO-DEMO-1018" });
+    expect(
+      Boolean(await Notification.exists({ dealership: demoStore._id, type: "PREFLIGHT_RISK" })) &&
+        Boolean(await Recommendation.exists({ repairOrder: brakeRo._id, status: "Pending" })),
+      "managers are alerted and an order-now plan is waiting for approval"
+    );
+  }
+
+  console.log("\n[12] Two-way ARC: signed events go out and are logged (#49)");
+  // Delivery runs in the background, so give it a moment
+  let arcLog = null;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    arcLog = await api("/arc-events", { token });
+    const pending = (arcLog.body.data?.events || []).some(
+      (e) => e.direction === "out" && e.status === "logged" && arcLog.body.data.outboundConfigured
+    );
+    if (!pending) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  expect(arcLog.status === 200, `the Manager can open the ARC event log (${detail(arcLog)})`);
+  const arcRows = arcLog.body.data?.events || [];
+  const outboundOn = Boolean(arcLog.body.data?.outboundConfigured);
+  const sentOk = (type) =>
+    arcRows.some(
+      (e) =>
+        e.direction === "out" &&
+        e.eventType === type &&
+        e.signed &&
+        e.status === (outboundOn ? "delivered" : "logged")
+    );
+  const how = outboundOn ? "signed and accepted by the ARC receiver" : "signed and logged";
+  expect(sentOk("parts.eta_changed"), `the ETA slip was sent to ARC as parts.eta_changed, ${how}`);
+  expect(sentOk("schedule.resequenced"), `the resequence was sent to ARC as schedule.resequenced, ${how}`);
+  const customerTold = await RepairOrder.exists({
+    dealership: dealership._id,
+    "customerUpdates.0": { $exists: true },
+  });
+  if (customerTold) {
+    expect(sentOk("customer.update_drafted"), `the drafted customer update was handed to ARC, ${how}`);
+  }
+  expect(
+    arcRows.some((e) => e.direction === "in" && e.eventType === "repair_order.created"),
+    "the repair order ARC sent in step [8d] is in the same log"
+  );
+  const drafted = await ArcEvent.find({
+    dealership: dealership._id,
+    eventType: "customer.update_drafted",
+  }).lean();
+  expect(
+    drafted.every((e) => {
+      const to = JSON.parse(e.body).data?.to;
+      return to === null || /^\*{6}\d{4}$/.test(to);
+    }),
+    "only the last 4 digits of a customer's phone are sent to ARC"
+  );
+
+  const forgedToArc = await fetch(`${API_URL}/webhooks/arc/events-receiver`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-ARC-Signature": "sha256=0000" },
+    body: JSON.stringify({ eventId: "evt_forged" }),
+  });
+  expect(forgedToArc.status === 401, "the ARC receiver refuses an event with a bad signature");
+
+  const techLog = await api("/arc-events", { token: techToken });
+  expect(techLog.status === 403, "a Technician cannot see the ARC event log");
+
+  console.log("\n[13] A sister store approves or declines a transfer (#51)");
+  const sisterStore = await Dealership.create({
+    name: `CI Sister ${runId}`,
+    dealershipCode: `CI-S-${runId}`,
+    location: { city: "Pune", state: "Maharashtra" },
+    weeklyOffs: [],
+  });
+  const sisterEmail = `ci-sister-manager-${runId.toLowerCase()}@autoresolve.test`;
+  await User.create({
+    name: "CI Sister Manager",
+    email: sisterEmail,
+    password: await bcrypt.hash(password, 10),
+    role: "Manager",
+    dealership: sisterStore._id,
+  });
+  const transferPart = await Part.create({
+    partNumber: `CI-FLT-${runId}`,
+    name: "Oil Filter",
+    category: "Engine",
+    unitPrice: 400,
+  });
+  await Inventory.create({ dealership: dealership._id, part: transferPart._id, quantity: 0, reservedQuantity: 0 });
+  const sisterShelf = await Inventory.create({
+    dealership: sisterStore._id,
+    part: transferPart._id,
+    quantity: 4,
+    reservedQuantity: 0,
+  });
+  await VendorInventory.create({
+    vendor: vendor._id,
+    part: transferPart._id,
+    availableQuantity: 10,
+    unitPrice: 450,
+    estimatedDeliveryHours: 24,
+  });
+  const sisterQuantity = async () => (await Inventory.findById(sisterShelf._id)).quantity;
+
+  const transferRo = async (suffix) => {
+    const res = await api("/repair-orders", {
+      method: "POST",
+      token,
+      body: JSON.stringify({
+        roNumber: `RO-CI-${runId}-${suffix}`,
+        customer: { name: "CI Customer", phone: "9999999997" },
+        vehicle: { model: "City", registrationNumber: `MH12CI${suffix}` },
+        operations: [{ name: "Oil Change", estimatedDuration: 30 }],
+        requiredParts: [{ part: String(transferPart._id), requiredQuantity: 2 }],
+      }),
+    });
+    expect(
+      res.status === 201 && res.body.data?.status === "Waiting for Parts",
+      `${suffix}: a job waits for 2 oil filters (${detail(res)})`
+    );
+    return res.body.data;
+  };
+  const sisterPlan = (ro) =>
+    Recommendation.create({
+      repairOrder: ro._id,
+      recommendationType: "Parts Sourcing",
+      shortageDetails: { part: transferPart._id, requiredQuantity: 2, availableQuantity: 0 },
+      proposedSources: [
+        {
+          sourceType: "Sister Dealership",
+          dealership: sisterStore._id,
+          sourceName: sisterStore.name,
+          quantity: 2,
+          unitPrice: 400,
+          estimatedDeliveryHours: 2,
+        },
+      ],
+      explanation: "CI sister-store transfer plan",
+      status: "Approved",
+    });
+
+  // Approve
+  const roT1 = await transferRo("T1");
+  const plan1 = await sisterPlan(roT1);
+  const applied1 = await api(`/apply-recommendations/${plan1._id}/apply`, { method: "PUT", token });
+  expect(
+    applied1.status === 200 && /approves/.test(applied1.body.message || ""),
+    `applying the plan sends a transfer request (${detail(applied1)})`
+  );
+  const request1 = await IncomingStock.findOne({ recommendation: plan1._id });
+  expect(
+    request1?.status === "Awaiting Approval" && !request1.expectedAt,
+    "it waits for the sister store, with no ETA yet"
+  );
+  expect((await sisterQuantity()) === 4, "the sister store's stock has not moved yet");
+  expect(
+    Boolean(await Notification.exists({ dealership: sisterStore._id, type: "TRANSFER_REQUEST" })),
+    "the sister store's Manager is asked"
+  );
+  const receiveEarly = await api(`/incoming-stock/${request1._id}/receive`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ receivedQuantity: 2 }),
+  });
+  expect(receiveEarly.status >= 400, "a request cannot be checked in before it is approved");
+  const ownApprove = await api(`/transfers/${request1._id}/approve`, { method: "POST", token, body: "{}" });
+  expect(ownApprove.status === 403, "the requesting store cannot approve its own request");
+
+  const sisterToken = await loginAs(sisterEmail, "sister-store manager");
+  const inbox = await api("/transfers", { token: sisterToken });
+  expect(
+    (inbox.body.data?.toAnswer || []).some((t) => t.id === String(request1._id) && t.freeHere === 4),
+    "the request is on the sister store's dashboard with their free stock"
+  );
+  const approved = await api(`/transfers/${request1._id}/approve`, {
+    method: "POST",
+    token: sisterToken,
+    body: "{}",
+  });
+  expect(approved.status === 200, `the sister store approves (${detail(approved)})`);
+  const shipped = await IncomingStock.findById(request1._id);
+  expect(
+    shipped.status === "In Transit" && Boolean(shipped.expectedAt) && shipped.transfer.status === "Approved",
+    "it is now in transit with a real ETA"
+  );
+  expect((await sisterQuantity()) === 2, "only now does the stock leave the sister store");
+  const twice = await api(`/transfers/${request1._id}/approve`, {
+    method: "POST",
+    token: sisterToken,
+    body: "{}",
+  });
+  expect(twice.status === 409, "a request cannot be answered twice");
+
+  // Decline: the agent moves to the next source at once
+  const roT2 = await transferRo("T2");
+  const plan2 = await sisterPlan(roT2);
+  const applied2 = await api(`/apply-recommendations/${plan2._id}/apply`, { method: "PUT", token });
+  expect(applied2.status === 200, `a second transfer is requested (${detail(applied2)})`);
+  const request2 = await IncomingStock.findOne({ recommendation: plan2._id });
+  const declined = await api(`/transfers/${request2._id}/decline`, {
+    method: "POST",
+    token: sisterToken,
+    body: JSON.stringify({ reason: "Needed for our own jobs" }),
+  });
+  expect(
+    declined.status === 200 && declined.body.data?.plansGenerated >= 1,
+    `the sister store declines and a new plan is made at once (${detail(declined)})`
+  );
+  expect(
+    (await IncomingStock.findById(request2._id)).transfer.status === "Declined",
+    "the request is closed as declined"
+  );
+  expect((await sisterQuantity()) === 2, "a declined request moves no stock");
+  const replans = await Recommendation.find({
+    repairOrder: roT2._id,
+    status: "Pending",
+    "shortageDetails.part": transferPart._id,
+  });
+  expect(
+    replans.length > 0 &&
+      replans.every((r) =>
+        (r.proposedSources || []).every((src) => String(src.dealership) !== String(sisterStore._id))
+      ),
+    "the new plan does not ask the store that declined again"
+  );
+  expect(
+    Boolean(await Notification.exists({ dealership: dealership._id, type: "TRANSFER_DECLINED" })),
+    "the requesting store is told and pointed to the new plan"
+  );
+
+  console.log("\n[14] Ops panel: health, agent speed and LLM cost (#56)");
+  const ops = await api("/health/details", { token });
+  expect(ops.status === 200, `the Manager can open the ops panel (${detail(ops)})`);
+  const opsData = ops.body.data || {};
+  expect(opsData.db?.connected === true && Number.isFinite(opsData.db?.pingMs), "the database is connected and answers a ping");
+  expect(opsData.aiService?.reachable === true, "the AI service is reachable");
+  expect(opsData.stallWatcher?.enabled === true, "the stall watcher is running");
+  expect(["ok", "degraded"].includes(opsData.status), `overall status is ${opsData.status}`);
+  expect(
+    opsData.agent && opsData.agent.decisions >= 1 && Number.isFinite(opsData.agent.latencyMs?.p50),
+    "agent decisions from this run are counted, with their decision time"
+  );
+  expect(
+    opsData.pricing?.inputUsdPer1M > 0 && typeof opsData.pricing?.source === "string",
+    "the cost figures show the price assumption they use"
+  );
+  const opsTech = await api("/health/details", { token: techToken });
+  expect(opsTech.status === 403, "a Technician cannot open the ops panel");
+  const opsAnonymous = await api("/health/details");
+  expect(opsAnonymous.status === 401, "the ops panel needs a login");
+
+  console.log("\nSMOKE TEST PASSED: transactions, receiving, cancelling, booking, job completion, ARC webhook, mid-job stalls, resequencing, the demo button, the pre-flight check, two-way ARC events, two-sided transfer approval and the ops panel work end to end.");
 };
 
 run()

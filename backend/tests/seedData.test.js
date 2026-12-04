@@ -8,7 +8,9 @@ const {
   resolveDemoDay,
   EMAIL_DOMAIN,
   DEMO_PREFIX,
+  nextWorkingDay,
 } = require("../scripts/seed");
+const { DateTime } = require("luxon");
 const { isWithinShift } = require("../services/schedulingService");
 
 // 2026-12-01 is a Tuesday.
@@ -28,15 +30,15 @@ const servicesFor = (ro) => [
   ...ro.requiredParts.map((item) => parts.get(id(item.part)).category),
 ];
 
-test("builds the planned day: 15 orders in every state", () => {
+test("builds the planned day: 15 orders in every state, plus 4 for tomorrow", () => {
   const count = (status) =>
     data.repairOrders.filter((ro) => ro.status === status).length;
 
-  assert.equal(data.repairOrders.length, 15);
+  assert.equal(data.repairOrders.length, 19);
   assert.equal(count("Completed"), 2);
   assert.equal(count("In Progress"), 2);
-  assert.equal(count("Ready for Service"), 8);
-  assert.equal(count("Waiting for Parts"), 3);
+  assert.equal(count("Ready for Service"), 11);
+  assert.equal(count("Waiting for Parts"), 4);
   assert.equal(data.dealerships.length, 3);
   assert.equal(data.vendors.length, 3);
   assert.equal(data.bays.length, 8);
@@ -169,6 +171,16 @@ test("every technician has a login linked to their profile", () => {
   }
 });
 
+test("each sister store has a Manager who can answer transfer requests (#51)", () => {
+  for (const store of data.dealerships.filter((d) => d.dealershipCode !== "DEMO-PNQ-C")) {
+    const managers = data.users.filter((u) => u.role === "Manager" && id(u.dealership) === id(store._id));
+    assert.equal(managers.length, 1, `${store.name} has no Manager`);
+  }
+  const central = data.dealerships.find((d) => d.dealershipCode === "DEMO-PNQ-C");
+  const others = data.users.filter((u) => id(u.dealership) !== id(central._id));
+  assert.ok(others.every((u) => u.role === "Manager"), "only Managers work at the sister stores");
+});
+
 test("demo day: a Sunday moves to Monday; a bad date is refused", () => {
   // 2026-12-06 is a Sunday.
   assert.equal(resolveDemoDay("2026-12-06").toISODate(), "2026-12-07");
@@ -220,4 +232,20 @@ test("the Simulate stall walk-in is always short: no free pads or discs", () => 
 
   assert.equal(free("DEMO-BRK-PAD"), 0);
   assert.equal(free("DEMO-BRK-DSC"), 0);
+});
+
+test("tomorrow's bookings (#47): on the next working day, RO-DEMO-1018 short on pads", () => {
+  const nextDay = nextWorkingDay(data.day).toISODate();
+  const booked = data.repairOrders.filter((ro) => Number(ro.roNumber.slice(-4)) >= 1016);
+  assert.equal(booked.length, 4);
+  for (const ro of booked) {
+    const schedule = data.schedules.find((s) => id(s.repairOrder) === id(ro._id));
+    assert.equal(schedule.status, "Scheduled");
+    assert.equal(schedule.actualStart, null);
+    assert.equal(DateTime.fromJSDate(schedule.scheduledStart, { zone: "Asia/Kolkata" }).toISODate(), nextDay);
+  }
+  const brake = booked.find((ro) => ro.roNumber === "RO-DEMO-1018");
+  assert.equal(brake.status, "Waiting for Parts");
+  assert.equal(brake.operations[0].name, "Brake Service");
+  assert.equal(booked.filter((ro) => ro.status === "Waiting for Parts").length, 1);
 });

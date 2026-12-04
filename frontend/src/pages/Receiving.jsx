@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   PackageCheck,
   Truck,
@@ -15,6 +15,8 @@ import { useAuth } from '../context/AuthContext';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 import Loading from '../components/common/Loading';
 import StatusBadge from '../components/common/StatusBadge';
+import ScanToReceive from '../components/receiving/ScanToReceive';
+import { parseScan, matchScan } from '../utils/scanCode';
 
 const getArray = (response) => {
   const data = response?.data?.data ?? response?.data;
@@ -50,9 +52,16 @@ const sourceLabel = (item) =>
   item.sourceDealership?.name ||
   item.sourceType;
 
-function ReceiveForm({ item, onReceived }) {
+// #61: initialReceived and scanned come from a scan; the form is filled
+// and the Check in button focused, so Enter (or a click) confirms it.
+function ReceiveForm({ item, onReceived, initialReceived = null, scanned = false }) {
   const outstanding = outstandingOf(item);
-  const [received, setReceived] = useState(String(outstanding));
+  const [received, setReceived] = useState(String(initialReceived ?? outstanding));
+  const submitRef = useRef(null);
+
+  useEffect(() => {
+    if (scanned) submitRef.current?.focus({ preventScroll: true });
+  }, [scanned]);
   const [damaged, setDamaged] = useState('0');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -134,9 +143,12 @@ function ReceiveForm({ item, onReceived }) {
       </label>
 
       <button
+        ref={submitRef}
         type="submit"
         disabled={invalid || saving}
-        className="flex items-center justify-center gap-2 rounded-lg bg-[#00C3B4] px-4 py-2 text-sm font-semibold text-dark-900 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+        className={`flex items-center justify-center gap-2 rounded-lg bg-[#00C3B4] px-4 py-2 text-sm font-semibold text-dark-900 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${
+          scanned ? 'ring-2 ring-white/70 ring-offset-2 ring-offset-dark-800' : ''
+        }`}
       >
         <PackageCheck size={16} />
         {saving ? 'Saving...' : 'Check in'}
@@ -232,6 +244,8 @@ export default function Receiving() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  // #61: the delivery the last scan matched: { id, quantity, nonce }
+  const [scanned, setScanned] = useState(null);
 
   const loadData = async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
@@ -257,6 +271,36 @@ export default function Receiving() {
   }, []);
 
   useAutoRefresh(loadData);
+
+  // #61: bring the matched delivery into view
+  useEffect(() => {
+    if (!scanned) return;
+    document
+      .getElementById(`delivery-${scanned.id}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [scanned]);
+
+  const handleScan = (text) => {
+    const match = matchScan(parseScan(text), openItems);
+    if (match.error) {
+      toast.error(match.error);
+      return;
+    }
+    setTab('open');
+    setScanned({ id: match.item._id, quantity: match.quantity, nonce: Date.now() });
+    const name = match.item.part?.name || match.item.part?.partNumber || 'part';
+    const ro = match.item.repairOrder?.roNumber ? ` for ${match.item.repairOrder.roNumber}` : '';
+    toast.success(
+      `Scanned ${name}${ro}: ${match.quantity} unit(s) filled in. Check the boxes, then press Check in.` +
+        (match.others ? ` (${match.others} more deliveries of this part are expected; this one is due first.)` : '')
+    );
+    if (match.note) toast.warn(match.note);
+  };
+
+  const afterReceived = () => {
+    setScanned(null);
+    loadData();
+  };
 
   if (loading) return <Loading />;
 
@@ -325,6 +369,8 @@ export default function Receiving() {
         })}
       </div>
 
+      {canReceive && <ScanToReceive onScan={handleScan} />}
+
       <div className="flex gap-2">
         {[
           { key: 'open', label: `Expected (${openItems.length})`, icon: Truck },
@@ -356,12 +402,18 @@ export default function Receiving() {
           {openItems.map((item) => {
             const outstanding = outstandingOf(item);
             const overdue = isOverdue(item);
+            const isScanned = scanned?.id === item._id;
 
             return (
               <div
                 key={item._id}
-                className={`rounded-xl border bg-dark-800 p-5 ${
-                  overdue ? 'border-red-500/40' : 'border-dark-700'
+                id={`delivery-${item._id}`}
+                className={`rounded-xl border bg-dark-800 p-5 transition-shadow ${
+                  isScanned
+                    ? 'border-[#00C3B4] shadow-[0_0_0_3px_rgba(0,195,180,0.35)]'
+                    : overdue
+                      ? 'border-red-500/40'
+                      : 'border-dark-700'
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -420,9 +472,11 @@ export default function Receiving() {
 
                 {canReceive && (
                   <ReceiveForm
-                    key={`${item._id}-${outstanding}`}
+                    key={`${item._id}-${outstanding}-${isScanned ? scanned.nonce : 0}`}
                     item={item}
-                    onReceived={loadData}
+                    onReceived={afterReceived}
+                    initialReceived={isScanned ? scanned.quantity : null}
+                    scanned={isScanned}
                   />
                 )}
 
