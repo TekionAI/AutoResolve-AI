@@ -13,12 +13,16 @@ const STARTERS = [
   'Which deliveries are late?',
   'Do we have front brake pads?',
   'What is waiting for approval?',
-  'Who is free right now?'
+  'Who is free right now?',
+  'Are brake pads covered under warranty?'
 ];
 
 const MAX_LENGTH = 500;
 
 function Message({ message, onAsk, onOpenRepairOrder }) {
+  const [openClause, setOpenClause] = useState(null);
+  const clause = openClause && message.records?.find((r) => r.type === 'policy' && r.id === openClause);
+
   if (message.role === 'user') {
     return (
       <div className="flex justify-end">
@@ -40,22 +44,55 @@ function Message({ message, onAsk, onOpenRepairOrder }) {
 
       {message.records?.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {message.records.map((record) => (
-            <button
-              key={record.roNumber}
-              type="button"
-              onClick={() => onOpenRepairOrder(record.roNumber)}
-              className="rounded-md border border-dark-600 px-2 py-1 font-mono text-[11px] text-[#00C3B4] hover:bg-dark-700"
-            >
-              {record.roNumber}
-            </button>
-          ))}
+          {message.records.map((record) =>
+            record.type === 'policy' ? (
+              // #37: a policy clause the answer cites; click to read it
+              <button
+                key={record.id}
+                type="button"
+                onClick={() => setOpenClause((current) => (current === record.id ? null : record.id))}
+                title={record.title}
+                className={`rounded-md border px-2 py-1 font-mono text-[11px] ${
+                  openClause === record.id
+                    ? 'border-amber-400/60 bg-amber-500/10 text-amber-300'
+                    : 'border-dark-600 text-amber-300/90 hover:bg-dark-700'
+                }`}
+              >
+                {record.id}
+              </button>
+            ) : (
+              <button
+                key={record.roNumber}
+                type="button"
+                onClick={() => onOpenRepairOrder(record.roNumber)}
+                className="rounded-md border border-dark-600 px-2 py-1 font-mono text-[11px] text-[#00C3B4] hover:bg-dark-700"
+              >
+                {record.roNumber}
+              </button>
+            )
+          )}
+        </div>
+      )}
+
+      {clause && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-slate-200">
+          <p className="mb-1 font-semibold text-amber-300">
+            {clause.id} · {clause.title}
+          </p>
+          <p className="mb-1 text-[11px] text-slate-500">{clause.doc}</p>
+          {clause.text}
         </div>
       )}
 
       {(message.mode || message.note) && (
         <p className="text-[11px] text-slate-500">
-          {message.mode === 'llm' ? `Answered by ${message.provider || 'AI'} from live data` : 'Answered from live data'}
+          {message.source === 'policy'
+            ? message.mode === 'llm'
+              ? `Answered by ${message.provider || 'AI'} from the warranty policy`
+              : 'Quoted from the warranty policy'
+            : message.mode === 'llm'
+            ? `Answered by ${message.provider || 'AI'} from live data`
+            : 'Answered from live data'}
           {message.note ? ` · ${message.note}` : ''}
         </p>
       )}
@@ -129,6 +166,7 @@ export default function AskAutoResolve() {
           role: 'assistant',
           text: data.answer || 'I could not find an answer to that.',
           mode: data.mode,
+          source: data.source,
           provider: data.provider,
           note: data.note,
           records: data.records || [],
