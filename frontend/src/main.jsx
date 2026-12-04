@@ -6,6 +6,10 @@ import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
+import { registerPwa } from './pwa';
+
+// #60: service worker + install prompt for the technician app
+registerPwa();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

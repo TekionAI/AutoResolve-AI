@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { computeKpis, startOfToday } = require("../services/kpiService");
+const { computeKpis, startOfToday, startOfWeek } = require("../services/kpiService");
 
 const since = new Date("2026-11-29T00:00:00+05:30");
 const plan = (type, minutes, saved, appliedAt) => ({
@@ -76,4 +76,65 @@ test("'today' starts at midnight in the dealership's time zone, not the server's
   const now = new Date("2026-11-28T20:30:00Z");
   assert.equal(startOfToday("Asia/Kolkata", now).toISOString(), "2026-11-28T18:30:00.000Z");
   assert.equal(startOfToday("UTC", now).toISOString(), "2026-11-28T00:00:00.000Z");
+});
+
+// ---------------------------------------------------------------- #45
+const decided = (status, reviewedAt) => ({ status, reviewedAt });
+const resolved = (detected, resolvedAt) => ({ detectedAt: detected, resolvedAt });
+const today = (h, m = 0) => new Date(`2026-11-29T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+05:30`);
+
+test("acceptance rate = approved or applied / all decided in the period", () => {
+  const kpis = computeKpis({
+    decidedPlans: [
+      decided("Approved", today(9)),
+      decided("Applied", today(10)),
+      decided("Applied", today(11)),
+      decided("Rejected", today(12)),
+      decided("Rejected", new Date("2026-11-28T12:00:00+05:30")), // yesterday: not counted
+      decided("Pending", today(13)),                              // not decided yet
+    ],
+    since,
+  });
+  assert.equal(kpis.plansDecided, 4);
+  assert.equal(kpis.plansAccepted, 3);
+  assert.equal(kpis.acceptanceRate, 0.75);
+});
+
+test("no decisions yet: acceptance rate is empty, not 0%", () => {
+  assert.equal(computeKpis({ since }).acceptanceRate, null);
+});
+
+test("rupees per RO = rupees recovered / repair orders with an applied plan", () => {
+  const kpis = computeKpis({
+    appliedPlans: [
+      { ...plan("Schedule Optimization", 60, 0, today(10)), repairOrder: "ro1" },     // ₹1500
+      { ...plan("Parts Sourcing", 0, 900, today(11)), repairOrder: "ro1" },           // same RO
+      { ...plan("Parts Sourcing", 0, 1500, today(12)), repairOrder: "ro2" },
+    ],
+    labourRatePerHour: 1500,
+    since,
+  });
+  assert.equal(kpis.rupeesRecovered, 3900);
+  assert.equal(kpis.rosHelped, 2);
+  assert.equal(kpis.rupeesPerRo, 1950);
+});
+
+test("average stall-to-resolution uses stalls resolved in the period", () => {
+  const kpis = computeKpis({
+    resolvedStalls: [
+      resolved(today(9), today(10)),                                            // 60 min
+      resolved(today(9), today(12)),                                            // 180 min
+      resolved(new Date("2026-11-27T10:00:00+05:30"), today(9, 30)),          // started earlier: still counts
+      resolved(today(8), new Date("2026-11-28T09:00:00+05:30")),               // resolved before the period
+    ],
+    since,
+  });
+  assert.equal(kpis.stallsResolvedInPeriod, 3);
+  assert.equal(kpis.avgResolutionMinutes, Math.round((60 + 180 + (47.5 * 60)) / 3));
+});
+
+test("the week starts on Monday midnight in the dealership's time zone", () => {
+  // Sunday 29 Nov 2026, 13:00 IST -> Monday 23 Nov 00:00 IST
+  const now = new Date("2026-11-29T07:30:00Z");
+  assert.equal(startOfWeek("Asia/Kolkata", now).toISOString(), "2026-11-22T18:30:00.000Z");
 });

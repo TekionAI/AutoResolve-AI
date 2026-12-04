@@ -1,4 +1,5 @@
 const express = require("express");
+const http = require("http");
 const cors = require("cors");
 const helmet = require("helmet");
 
@@ -24,6 +25,7 @@ const webhookRoutes = require("./routes/webhookRoutes");
 const demoRoutes = require("./routes/demoRoutes");
 const incomingStockRoutes = require("./routes/incomingStockRoutes");
 const kpiRoutes = require("./routes/kpiRoutes");
+const groupRoutes = require("./routes/groupRoutes");
 const publicStatusRoutes = require("./routes/publicStatusRoutes");
 const assistantRoutes = require("./routes/assistantRoutes");
 const preflightRoutes = require("./routes/preflightRoutes");
@@ -75,6 +77,11 @@ app.use(
 // Placed before every route, the webhook included.
 app.use(hideServerErrors);
 
+// #50: if MongoDB change streams are unavailable, announce edits made
+// through the API to the user's store instead (see realtimeService).
+const realtime = require("./services/realtimeService");
+app.use(realtime.apiFallback);
+
 // #32: Tekion ARC webhook. Mounted before express.json() because its
 // signature is checked against the raw request body.
 app.use("/api/webhooks", webhookRoutes);
@@ -97,6 +104,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/incoming-stock", incomingStockRoutes);
 app.use("/api/kpis", kpiRoutes);
+app.use("/api/group", groupRoutes);
 app.use("/api/preflight", preflightRoutes);
 app.use("/api/arc-events", arcEventRoutes);
 app.use("/api/transfers", transferRoutes);
@@ -118,6 +126,8 @@ app.get("/api/health", (req, res) => {
     success: true,
     status: "Healthy",
     service: "AutoResolve AI Backend",
+    // #50: "change-streams" when live updates are on
+    realtime: realtime.realtimeStatus(),
   });
 });
 
@@ -153,10 +163,17 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   await connectDB();
 
-  app.listen(PORT, () => {
+  // #50: Socket.IO shares the API's HTTP server (same port, same origins).
+  const server = http.createServer(app);
+  realtime.initRealtime(server, allowedOrigins);
+
+  server.listen(PORT, () => {
     console.log(`AutoResolve AI Backend running on port ${PORT}`);
     console.log(`CORS allowed origins: ${allowedOrigins.join(", ")}`);
   });
+
+  // #50: push database changes to open screens
+  realtime.startChangeStream();
 
   // #19: watches for stalled jobs and overdue deliveries in the background
   startStallWatcher();

@@ -10,6 +10,7 @@ import { toast } from 'react-toastify';
 import { Plus, X, RefreshCw, Search, Eye, Link2, Copy, ExternalLink } from 'lucide-react';
 import { customerStatusService } from '../services/customerStatusService';
 import { useAuth } from '../context/AuthContext';
+import RoTimeline from '../components/repairOrders/RoTimeline';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 
 const initialForm = {
@@ -682,6 +683,11 @@ export default function RepairOrders() {
                       : 'Not scheduled'
                   }
                 />
+              </DetailSection>
+
+              {/* #52: what the agent and the team did, with times */}
+              <DetailSection title="AutoResolve timeline">
+                <RoTimeline repairOrderId={selectedRO._id} />
               </DetailSection>
 
               {!isTechnician && (

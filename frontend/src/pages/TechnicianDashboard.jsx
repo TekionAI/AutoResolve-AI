@@ -18,6 +18,7 @@ import { toast } from 'react-toastify';
 import { technicianService } from '../services/technicianService';
 import Loading from '../components/common/Loading';
 import StatusBadge from '../components/common/StatusBadge';
+import InstallAppBanner from '../components/common/InstallAppBanner';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 
 const formatDate = (date) => {
@@ -184,11 +185,11 @@ export default function TechnicianDashboard() {
   ];
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-0 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            Technician Dashboard
+            My Jobs
           </h1>
           <p className="mt-1 text-sm text-slate-400">
             View your assigned jobs and update their progress.
@@ -207,6 +208,9 @@ export default function TechnicianDashboard() {
           Refresh
         </button>
       </div>
+
+      {/* #60: offer "Add to home screen" on phones */}
+      <InstallAppBanner />
 
       {error && (
         <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">

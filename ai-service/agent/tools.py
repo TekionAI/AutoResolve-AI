@@ -118,7 +118,9 @@ class AgentTools:
             "name": d.get("name"),
             "location": d.get("location") or {},
             "timeZone": d.get("timeZone") or "Asia/Kolkata",
-            "weeklyOffs": d.get("weeklyOffs") or [7],
+            # An empty list means open every day; only a missing field
+            # (older dealerships) falls back to Sunday off.
+            "weeklyOffs": d.get("weeklyOffs") if isinstance(d.get("weeklyOffs"), list) else [7],
             "labourRatePerHour": d.get("labourRatePerHour", 1500),
             # #57: what the manager wants plans optimised for
             "sourcingPriority": (d.get("sourcingPriority") or "Balanced").lower(),
@@ -356,6 +358,86 @@ class AgentTools:
             })
         ]
         return {"technicians": technicians, "bays": bays, "bookings": bookings}
+
+    def load_day_plan_data(self, dealership_id: str, day, now_utc: datetime) -> Optional[dict]:
+        """#36: everything the day planner needs for one store and one day.
+
+        movable: ready orders booked that day but not started, plus ready
+                 orders with no booking at all.
+        fixed:   every other active booking that overlaps the day (jobs in
+                 progress, return slots of orders waiting for parts, ...).
+        """
+        dealership = self.load_dealership(dealership_id)
+        if not dealership:
+            return None
+
+        from zoneinfo import ZoneInfo  # stdlib; local import keeps the top tidy
+        tz = ZoneInfo(dealership["timeZone"])
+        day_start = datetime.combine(day, datetime.min.time(), tz).astimezone(timezone.utc)
+        day_end = day_start + timedelta(days=1)
+
+        did = to_object_id(dealership_id)
+        data = self.load_schedule_data(dealership_id, day_start)
+
+        schedules = list(self.db.schedules.find({
+            "dealership": did,
+            "status": {"$in": ACTIVE_BOOKING_STATUSES},
+            "scheduledStart": {"$lt": day_end},
+            "scheduledEnd": {"$gt": day_start},
+        }))
+        # Ready orders anywhere in the store, plus the orders behind today's bookings
+        ready = {r["_id"]: r for r in self.db.repairorders.find({
+            "dealership": did,
+            "status": "Ready for Service",
+            "isBlocked": {"$ne": True},
+        })}
+        booked_any_day = {
+            s.get("repairOrder") for s in self.db.schedules.find(
+                {"dealership": did, "status": {"$in": ACTIVE_BOOKING_STATUSES}},
+                {"repairOrder": 1},
+            )
+        }
+
+        def as_job(ro, current=None):
+            minutes = sum(int(op.get("estimatedDuration") or 0) for op in ro.get("operations", []))
+            return {
+                "repairOrderId": _sid(ro["_id"]),
+                "roNumber": ro.get("roNumber"),
+                "priority": ro.get("priority", "Medium"),
+                "durationMinutes": minutes if minutes > 0 else 60,
+                "requiredServices": [op["name"] for op in ro.get("operations", []) if op.get("name")],
+                "current": current,
+            }
+
+        def utc(value):
+            return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
+
+        jobs, fixed = [], []
+        for s in schedules:
+            booking = {
+                "repairOrderId": _sid(s.get("repairOrder")),
+                "technicianId": _sid(s.get("technician")),
+                "serviceBayId": _sid(s.get("serviceBay")),
+                "start": utc(s.get("scheduledStart")),
+                "end": utc(s.get("scheduledEnd")),
+            }
+            ro = ready.get(s.get("repairOrder"))
+            if s.get("status") == "Scheduled" and ro and booking["start"] >= day_start:
+                jobs.append(as_job(ro, current={k: booking[k] for k in ("technicianId", "serviceBayId", "start", "end")}))
+            else:
+                fixed.append(booking)
+
+        for oid, ro in ready.items():
+            if oid not in booked_any_day:
+                jobs.append(as_job(ro))
+
+        return {
+            "dealership": dealership,
+            "technicians": data["technicians"],
+            "bays": data["bays"],
+            "jobs": jobs,
+            "fixed": fixed,
+        }
 
     def find_ready_repair_orders(self, dealership_id: str, exclude_id: str) -> List[dict]:
         rows = self.db.repairorders.find({
