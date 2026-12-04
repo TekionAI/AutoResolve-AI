@@ -8,6 +8,7 @@ Packages are imported lazily, so the agent runs in rules mode even when
 langchain-anthropic / langchain-openai are not installed."""
 
 import json
+import threading
 import os
 from typing import List, Literal, Optional
 
@@ -224,6 +225,20 @@ def llm_decide_with_usage(ro: dict, shortages: List[dict], labour_rate: float = 
     return parsed.model_dump(), _usage_of(raw)
 
 
+# #56: usage of the last llm_decide call on this thread (FastAPI runs each
+# request on one worker thread), read with take_last_usage(). Keeping
+# llm_decide's shape means tests can still replace it with a fake.
+_last = threading.local()
+
+
+def take_last_usage() -> Optional[dict]:
+    usage = getattr(_last, "usage", None)
+    _last.usage = None
+    return usage
+
+
 def llm_decide(ro: dict, shortages: List[dict], labour_rate: float = 1500) -> dict:
     """Returns the decision as a plain dict. Raises on any failure."""
-    return llm_decide_with_usage(ro, shortages, labour_rate)[0]
+    decision, usage = llm_decide_with_usage(ro, shortages, labour_rate)
+    _last.usage = usage
+    return decision

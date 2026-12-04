@@ -19,7 +19,7 @@ from typing import Annotated, Any, Dict, List, Optional, TypedDict
 from zoneinfo import ZoneInfo
 
 from . import guardrails, planner
-from .llm import llm_decide_with_usage, llm_provider
+from .llm import llm_decide, llm_provider, take_last_usage
 from .scheduling import find_slot
 
 logger = logging.getLogger("uvicorn.error")
@@ -246,7 +246,9 @@ def decide(state: AgentState) -> dict:
     if provider:
         started = clock.perf_counter()
         try:
-            decision, usage = llm_decide_with_usage(state["ro"], shortages, labour_rate)
+            take_last_usage()  # clear anything left on this thread
+            decision = llm_decide(state["ro"], shortages, labour_rate)
+            usage = take_last_usage()
             ok, reason = planner.validate_decision(decision, shortages)
             if ok:
                 return {
