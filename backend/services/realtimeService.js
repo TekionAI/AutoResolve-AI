@@ -83,15 +83,21 @@ const lookupRepairOrderDealership = async (repairOrderId) => {
   return ro?.dealership || null;
 };
 
-// Socket connections must carry the user's login token; each user joins only
-// their own dealership's room.
+// Socket connections must carry a short-lived socket ticket (#38) from
+// GET /api/auth/socket-ticket; each user joins only their own dealership's room.
+// The ticket is re-fetched on every (re)connect, so it never needs to last long.
 const authenticate = async (socket, next) => {
   try {
-    const token = socket.handshake.auth?.token;
-    if (!token) return next(new Error("unauthorized"));
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select("dealership isActive").lean();
+    const ticket = socket.handshake.auth?.ticket;
+    if (!ticket) return next(new Error("unauthorized"));
+    const decoded = jwt.verify(ticket, process.env.JWT_SECRET);
+    if (decoded.purpose !== "socket") return next(new Error("unauthorized"));
+    const user = await User.findById(decoded.id)
+      .select("dealership isActive tokenVersion")
+      .lean();
     if (!user || !user.isActive || !user.dealership) return next(new Error("unauthorized"));
+    // "Log out everywhere" also ends live updates
+    if ((decoded.tv || 0) !== (user.tokenVersion || 0)) return next(new Error("unauthorized"));
     socket.join(room(user.dealership));
     return next();
   } catch {
@@ -182,6 +188,7 @@ module.exports = {
   apiFallback,
   realtimeStatus,
   // exported for tests
+  authenticate,
   announce,
   dealershipForChange,
   WATCHED,
