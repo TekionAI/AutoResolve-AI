@@ -19,6 +19,7 @@ import { toast } from 'react-toastify';
 
 import { recommendationService, REJECTION_REASONS } from '../services/recommendationService';
 import LearningPanel from '../components/decision/LearningPanel';
+import PlanControls from '../components/decision/PlanControls';
 import { repairOrderService } from '../services/repairOrderService';
 import Loading from '../components/common/Loading';
 import {
@@ -28,6 +29,8 @@ import {
   CostComparisonCard,
   GuardrailsCard,
   LearnedNotes,
+  FallbackBanner,
+  Co2Note,
   ReliabilityWarnings,
   ScheduleCard,
   SmsPreviewCard
@@ -315,6 +318,9 @@ export default function AIDecisionCentre() {
       </section>
 
       {/* #46 */}
+      {/* #57 / #58 */}
+      <PlanControls onChange={() => setLearningKey(key => key + 1)} />
+
       <LearningPanel refreshKey={learningKey} />
 
       {/* Error */}
@@ -397,7 +403,14 @@ const isFullyFulfilled = remainingShortage === 0;
                   <p className="mt-0.5 text-xs text-slate-500">
                     {rec.generatedBy === 'agent'
                       ? 'Planned by the AutoResolve agent'
+                      : rec.fallbackReason
+                      ? 'Planned by the backup formula'
                       : 'AI-assisted sourcing analysis'}
+                    {rec.sourcingPriority && rec.sourcingPriority !== 'balanced' && (
+                      <span className="ml-2 rounded bg-[#00C3B4]/10 px-1.5 py-0.5 text-[11px] font-semibold text-[#00C3B4]">
+                        {rec.sourcingPriority === 'fastest' ? 'Fastest' : 'Cheapest'} first
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -421,6 +434,8 @@ const isFullyFulfilled = remainingShortage === 0;
             </div>
 
             <div className="space-y-6 p-5">
+
+              <FallbackBanner rec={rec} />
 
               {/* AI Explanation */}
               <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-5">
@@ -553,6 +568,8 @@ const isFullyFulfilled = remainingShortage === 0;
   <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-dark-700 pt-3 text-sm text-slate-300">
     <Clock size={15} className="text-slate-400" />
     Estimated combined delivery: {combinedDelivery} hrs
+    <span className="mx-1 text-slate-600">·</span>
+    <Co2Note rec={rec} />
   </div>
 </div>
 
@@ -591,6 +608,7 @@ const isFullyFulfilled = remainingShortage === 0;
                           <th className="px-4 py-4">Total Cost</th>
                           <th className="px-4 py-4">Delivery</th>
                           <th className="px-4 py-4">Reliability</th>
+                          <th className="px-4 py-4" title="Estimate: one van round trip, 0.25 kg CO₂ per km">CO₂</th>
                           <th className="px-4 py-4">Score</th>
                         </tr>
                       </thead>
@@ -673,6 +691,21 @@ const isFullyFulfilled = remainingShortage === 0;
                                     <ShieldCheck size={14} className="text-slate-500" />
                                     {option.reliabilityScore}%
                                   </span>
+                                </td>
+
+                                <td className="px-4 py-4 text-slate-300">
+                                  {option.co2Kg != null ? (
+                                    <>
+                                      <span className="text-emerald-400/90">~{option.co2Kg} kg</span>
+                                      {option.distanceKm != null && (
+                                        <div className="mt-1 text-xs text-slate-500">
+                                          {Math.round(option.distanceKm)} km away
+                                        </div>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="text-slate-500">—</span>
+                                  )}
                                 </td>
 
                                 <td className="px-4 py-4 font-bold text-blue-400">

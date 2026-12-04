@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Dict, List, Optional, TypedDict
 from zoneinfo import ZoneInfo
 
-from . import guardrails, planner
+from . import emissions, guardrails, planner
 from .llm import llm_decide, llm_provider, take_last_usage
 from .scheduling import find_slot
 
@@ -35,6 +35,7 @@ class AgentState(TypedDict, total=False):
     tools: Any
     ro: dict
     dealership: dict
+    priority: str  # #57: balanced | fastest | cheapest
     shortages: List[dict]
     decision: dict
     mode: str
@@ -94,12 +95,17 @@ def load_context(state: AgentState) -> dict:
     if not dealership:
         raise AgentInputError("Dealership not found")
 
+    # #57: the request may override the dealership's saved priority
+    priority = planner.normalize_priority(req.get("priority") or dealership.get("sourcingPriority"))
+
     return {
         "ro": ro,
         "dealership": dealership,
+        "priority": priority,
         "trace": [_step(
             "load_repair_order",
-            f"{ro['roNumber']} ({ro['status']}) needs {len(ro['requiredParts'])} part line(s); trigger: {req.get('trigger', 'manual')}",
+            f"{ro['roNumber']} ({ro['status']}) needs {len(ro['requiredParts'])} part line(s); "
+            f"trigger: {req.get('trigger', 'manual')}; manager priority: {planner.PRIORITY_LABELS[priority]}",
             started,
         )],
     }
@@ -157,7 +163,7 @@ def check_inventory(state: AgentState) -> dict:
         ))
 
         started = clock.perf_counter()
-        vendors = tools.check_vendors(part["partId"])
+        vendors = tools.check_vendors(part["partId"], dealership)
         trace.append(_step(
             "check_vendors",
             f"{part['name']}: {len(vendors)} vendor(s) with stock",
@@ -185,13 +191,14 @@ def check_inventory(state: AgentState) -> dict:
                 started,
             ))
         options = planner.apply_history(options, history["sources"], history["rejectedHere"])
+        options = emissions.annotate(options)  # #59
 
         shortages.append({
             **part,
             "localAvailable": local["available"],
             "reservedForThisRO": local["reservedForThisRO"],
             "shortfall": shortfall,
-            "options": planner.rank_options(options, part["unitPrice"]),
+            "options": planner.rank_options(options, part["unitPrice"], _priority(state)),
             "alternates": [],
         })
 
@@ -234,6 +241,10 @@ def check_alternates(state: AgentState) -> dict:
     return {"shortages": updated, "trace": trace}
 
 
+def _priority(state: AgentState) -> str:
+    return planner.normalize_priority(state.get("priority"))
+
+
 def _labour_rate(state: AgentState) -> float:
     return float(state["dealership"].get("labourRatePerHour") or planner.DEFAULT_LABOUR_RATE)
 
@@ -247,7 +258,7 @@ def decide(state: AgentState) -> dict:
         started = clock.perf_counter()
         try:
             take_last_usage()  # clear anything left on this thread
-            decision = llm_decide(state["ro"], shortages, labour_rate)
+            decision = llm_decide(state["ro"], shortages, labour_rate, priority=_priority(state))
             usage = take_last_usage()
             ok, reason = planner.validate_decision(decision, shortages)
             if ok:
@@ -259,7 +270,7 @@ def decide(state: AgentState) -> dict:
                 }
             note = f"LLM answer rejected ({reason}); used rules instead"
             # The tokens were still spent, so they still count
-            decision = planner.rules_decision(shortages, labour_rate)
+            decision = planner.rules_decision(shortages, labour_rate, _priority(state))
             return {
                 "decision": decision,
                 "mode": "rules",
@@ -270,7 +281,7 @@ def decide(state: AgentState) -> dict:
         except Exception as error:  # network, key, quota, bad output...
             logger.warning("Agent LLM step failed: %s", error)
             note = "LLM unavailable; used rules instead"
-        decision = planner.rules_decision(shortages, labour_rate)
+        decision = planner.rules_decision(shortages, labour_rate, _priority(state))
         return {
             "decision": decision,
             "mode": "rules",
@@ -279,13 +290,14 @@ def decide(state: AgentState) -> dict:
         }
 
     started = clock.perf_counter()
-    decision = planner.rules_decision(shortages, labour_rate)
+    decision = planner.rules_decision(shortages, labour_rate, _priority(state))
     return {
         "decision": decision,
         "mode": "rules",
         "trace": [_step(
             "rules_decide",
-            f"Compared balanced, cheapest and fastest plans at ₹{labour_rate:,.0f}/h idle bay; chose {decision['strategy']}",
+            f"Compared balanced, cheapest and fastest plans at ₹{labour_rate:,.0f}/h idle bay; "
+            f"manager priority {planner.PRIORITY_LABELS[_priority(state)]}; chose {decision['strategy']}",
             started,
         )],
     }
@@ -294,6 +306,7 @@ def decide(state: AgentState) -> dict:
 def schedule(state: AgentState) -> dict:
     tools, ro, dealership = state["tools"], state["ro"], state["dealership"]
     plan = planner.assemble_plan(state["shortages"], state["decision"])
+    plan["priority"] = _priority(state)  # #57
     plan["costComparison"] = planner.cost_comparison(state["shortages"], plan, _labour_rate(state))  # #28
     plan["warnings"] = (
         planner.fill_warnings(plan, state["shortages"])  # #27
@@ -416,7 +429,7 @@ def guardrail_check(state: AgentState) -> dict:
         reasons = "; ".join(v["message"] for v in guardrails.blocking(report, guardrails.PLAN_CHECKS))
         rules_state = {
             **state,
-            "decision": planner.rules_decision(shortages, labour_rate),
+            "decision": planner.rules_decision(shortages, labour_rate, _priority(state)),
             "mode": "rules",
         }
         scheduled = schedule(rules_state)
@@ -515,6 +528,8 @@ def finalize(state: AgentState) -> dict:
         "customerMessage": {"channel": "sms", "to": ro["customer"].get("phone"), "text": sms} if sms else None,
         "trace": trace,
         "confidence": confidence,
+        # #57: what the plan was optimised for
+        "priority": _priority(state),
         # #44: what the guardrails checked, caught and fixed
         "guardrails": state.get("guardrails") or {
             "passed": True, "checks": 0, "violations": [], "caught": [], "fixes": [],

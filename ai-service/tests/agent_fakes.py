@@ -93,6 +93,7 @@ class FakeTools:
         bays=None,
         bookings=None,
         ready=None,
+        priority="balanced",
     ):
         self.ro = ro or default_ro()
         self.local = local or {}
@@ -109,6 +110,7 @@ class FakeTools:
         ]
         self.bookings = bookings or []
         self.ready = ready or []
+        self.priority = priority  # #57: the dealership's saved setting
         self.calls = []
 
     def _log(self, name):
@@ -131,6 +133,7 @@ class FakeTools:
             "timeZone": "Asia/Kolkata",
             "weeklyOffs": [7],
             "labourRatePerHour": 1500,
+            "sourcingPriority": self.priority,
         }
 
     def check_local_stock(self, dealership_id, part_id, repair_order_id):
@@ -141,7 +144,7 @@ class FakeTools:
         self._log("check_sister_stores")
         return [{**o, "unitPrice": float(unit_price)} for o in self.sisters.get(part_id, [])]
 
-    def check_vendors(self, part_id):
+    def check_vendors(self, part_id, dealership=None):
         self._log("check_vendors")
         return copy.deepcopy(self.vendors.get(part_id, []))
 

@@ -4,6 +4,7 @@ const axios = require("axios");
 
 const { aiServiceUrl, serviceHeaders } = require("../services/agentService");
 const { cleanHistory } = require("../utils/chatHistory");
+const { failIfOutage } = require("../services/aiOutage");
 
 const MAX_QUESTION = 500;
 // POST /api/assistant/ask   body: { question, history? }
@@ -23,6 +24,7 @@ const askAssistant = async (req, res) => {
   }
 
   try {
+    failIfOutage(); // #58
     const response = await axios.post(
       `${aiServiceUrl()}/api/v1/assistant/ask`,
       {
@@ -42,7 +44,9 @@ const askAssistant = async (req, res) => {
     console.warn("Ask AutoResolve failed:", error.response?.status || error.code || error.message);
     return res.status(503).json({
       success: false,
-      message: "Ask AutoResolve is not available right now. Please try again in a minute.",
+      message: error.simulated
+        ? "Ask AutoResolve is paused: the AI service is down (demo). Sourcing plans still work with the backup formula."
+        : "Ask AutoResolve is not available right now. Please try again in a minute.",
     });
   }
 };

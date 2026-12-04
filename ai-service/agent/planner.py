@@ -22,23 +22,39 @@ REJECTION_SHARE = 0.5         # turned down at least this often -> penalty
 MAX_PREFERENCE_PENALTY = 20   # score points
 
 
+# #57: what the manager wants plans optimised for. Weights for the source
+# score: (delivery, price, reliability). "balanced" is the original #26 mix.
+PRIORITY_WEIGHTS = {
+    "balanced": (0.5, 0.2, 0.3),
+    "fastest": (0.7, 0.1, 0.2),
+    "cheapest": (0.2, 0.6, 0.2),
+}
+PRIORITY_LABELS = {"balanced": "Balanced", "fastest": "Fastest", "cheapest": "Cheapest"}
+
+
+def normalize_priority(value) -> str:
+    value = str(value or "").strip().lower()
+    return value if value in PRIORITY_WEIGHTS else "balanced"
+
+
 def option_key(option: dict) -> str:
     return f"{option['sourceType']}:{option['sourceId']}"
 
 
-def score_option(option: dict, part_unit_price: float) -> float:
-    """Same weights as the existing /sourcing/rank endpoint, so the agent and
-    the formula path rank sources the same way."""
+def score_option(option: dict, part_unit_price: float, priority: str = "balanced") -> float:
+    """Same weights as the /sourcing/rank endpoint for each priority, so the
+    agent and the formula path rank sources the same way."""
+    w_delivery, w_price, w_reliability = PRIORITY_WEIGHTS[normalize_priority(priority)]
     delivery = max(0.0, 100 - option["etaHours"] * 5)
     cost = max(0.0, 100 - (option["unitPrice"] / max(part_unit_price, 1)) * 20)
-    score = delivery * 0.5 + cost * 0.2 + option["reliabilityScore"] * 0.3
+    score = delivery * w_delivery + cost * w_price + option["reliabilityScore"] * w_reliability
     # #46: managers keep turning this source down
     score -= option.get("preferencePenalty", 0)
     return round(score, 2)
 
 
-def rank_options(options: List[dict], part_unit_price: float) -> List[dict]:
-    ranked = [{**o, "score": score_option(o, part_unit_price)} for o in options]
+def rank_options(options: List[dict], part_unit_price: float, priority: str = "balanced") -> List[dict]:
+    ranked = [{**o, "score": score_option(o, part_unit_price, priority)} for o in options]
     ranked.sort(key=lambda o: o["score"], reverse=True)
     return ranked
 
@@ -164,7 +180,24 @@ def plan_variant(shortages: List[dict], strategy: str) -> dict:
         "etaHours": round(eta, 1),
         "fulfilled": fulfilled,
         "shortfall": shortfall,
+        "co2Kg": variant_co2(shortages, parts),  # #59
     }
+
+
+def _co2_by_key(shortages: List[dict]) -> Dict[str, Optional[float]]:
+    return {option_key(o): o.get("co2Kg") for s in shortages for o in s["options"]}
+
+
+def variant_co2(shortages: List[dict], parts: List[dict]) -> Optional[float]:
+    """#59: one van trip per source used, however many parts it sends."""
+    from .emissions import plan_co2_kg
+
+    sources = []
+    for item in parts:
+        for a in item.get("allocations", []):
+            source_type, _, source_id = a["key"].partition(":")
+            sources.append({"sourceType": source_type, "sourceId": source_id})
+    return plan_co2_kg(sources, _co2_by_key(shortages))
 
 
 def variant_total(variant: dict, labour_rate: float) -> float:
@@ -172,12 +205,31 @@ def variant_total(variant: dict, labour_rate: float) -> float:
     return variant["cost"] + variant["etaHours"] * labour_rate
 
 
-def rules_decision(shortages: List[dict], labour_rate: float = DEFAULT_LABOUR_RATE) -> dict:
-    """Pick the plan that covers the most units, then the lowest parts cost +
-    idle-bay cost (#28). Then, per part, prefer a warranty-safe alternate on
-    the shelf if sourcing falls short or takes over a day."""
+def choose_variant(variants: List[dict], labour_rate: float, priority: str = "balanced") -> dict:
+    """Always cover the most units first. Then, by the manager's priority (#57):
+      balanced  lowest parts cost + idle-bay cost (#28)
+      fastest   soonest arrival, then lowest cost
+      cheapest  lowest parts cost, then soonest arrival"""
+    priority = normalize_priority(priority)
+    if priority == "fastest":
+        key = lambda v: (v["shortfall"], v["etaHours"], v["cost"])
+    elif priority == "cheapest":
+        key = lambda v: (v["shortfall"], v["cost"], v["etaHours"])
+    else:
+        key = lambda v: (v["shortfall"], variant_total(v, labour_rate))
+    return min(variants, key=key)
+
+
+def rules_decision(
+    shortages: List[dict],
+    labour_rate: float = DEFAULT_LABOUR_RATE,
+    priority: str = "balanced",
+) -> dict:
+    """Pick the plan that covers the most units, then the best one for the
+    manager's priority (#57). Then, per part, prefer a warranty-safe
+    alternate on the shelf if sourcing falls short or takes over a day."""
     variants = [plan_variant(shortages, name) for name in STRATEGIES]
-    best = min(variants, key=lambda v: (v["shortfall"], variant_total(v, labour_rate)))
+    best = choose_variant(variants, labour_rate, priority)
 
     per_part = []
     for s, item in zip(shortages, best["parts"]):
@@ -221,9 +273,10 @@ def cost_comparison(shortages: List[dict], plan: dict, labour_rate: float) -> Op
 
     result = {
         "labourRatePerHour": labour_rate,
-        "chosen": {"cost": chosen_cost, "etaHours": chosen_eta},
-        "cheapest": {"cost": cheapest["cost"], "etaHours": cheapest["etaHours"]},
-        "fastest": {"cost": fastest["cost"], "etaHours": fastest["etaHours"]},
+        "priority": normalize_priority(plan.get("priority")),  # #57
+        "chosen": {"cost": chosen_cost, "etaHours": chosen_eta, "co2Kg": plan["totals"].get("co2Kg")},
+        "cheapest": {"cost": cheapest["cost"], "etaHours": cheapest["etaHours"], "co2Kg": cheapest["co2Kg"]},
+        "fastest": {"cost": fastest["cost"], "etaHours": fastest["etaHours"], "co2Kg": fastest["co2Kg"]},
         "rushPremium": 0.0,
         "idleHoursAvoided": 0.0,
         "idleCostAvoided": 0.0,
@@ -374,6 +427,8 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
                 "estimatedCost": line_cost,
                 "score": o.get("score"),
                 "fillRate": o.get("fillRate"),
+                "distanceKm": o.get("distanceKm"),  # #59
+                "co2Kg": o.get("co2Kg"),
             })
             cost += line_cost
             eta = max(eta, o["etaHours"])
@@ -401,8 +456,18 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
             "etaHours": round(eta, 1),
             "fulfilledQuantity": fulfilled,
             "shortfall": shortfall,
+            # #59: one van trip per source; None if any source has no estimate
+            "co2Kg": plan_co2(sources, shortages),
         },
     }
+
+
+def plan_co2(sources: List[dict], shortages: List[dict]) -> Optional[float]:
+    from .emissions import plan_co2_kg
+
+    if not sources:
+        return 0.0
+    return plan_co2_kg(sources, _co2_by_key(shortages))
 
 
 def pick_pull_forward(ready_ros: List[dict]) -> Optional[dict]:
@@ -456,7 +521,13 @@ def rules_explanation(ro: dict, shortages: List[dict], plan: dict) -> str:
             f"{s['quantity']} from {s['sourceName']} (₹{s['unitPrice']:,.0f} each, ~{_hours(s['etaHours'])})"
             for s in plan["sources"]
         )
-        lines.append(f"Source {src}, ranked on delivery time, price and reliability.")
+        priority = normalize_priority(plan.get("priority"))
+        why = {
+            "balanced": "ranked on delivery time, price and reliability",
+            "fastest": "fastest delivery first, as the manager's priority is Fastest",
+            "cheapest": "lowest price first, as the manager's priority is Cheapest",
+        }[priority]
+        lines.append(f"Source {src}, {why}.")
         if t["shortfall"] > 0:
             lines.append(
                 f"Total ₹{t['cost']:,.0f}; these arrive in about {_hours(t['etaHours'])}, but "
@@ -464,6 +535,8 @@ def rules_explanation(ro: dict, shortages: List[dict], plan: dict) -> str:
             )
         else:
             lines.append(f"Total ₹{t['cost']:,.0f}; everything arrives in about {_hours(t['etaHours'])}.")
+        if t.get("co2Kg"):
+            lines.append(f"Transport adds about {t['co2Kg']:g} kg CO₂.")
     if plan.get("costComparison") and plan["costComparison"].get("summary"):
         lines.append(plan["costComparison"]["summary"])
     lines.extend(plan.get("warnings") or [])
