@@ -64,6 +64,13 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+
+    // #38: bumped to end every login token this user holds
+    // (log out everywhere, deactivation, role change)
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );
