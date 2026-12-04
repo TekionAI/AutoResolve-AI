@@ -257,6 +257,16 @@ const recommendationSchema = new mongoose.Schema(
       // #44: the deterministic checks run on this plan: passed, checks,
       // violations, caught (before fixing) and fixes
       guardrails: { type: mongoose.Schema.Types.Mixed, default: null },
+      // #56: ops panel. One agent run can save several plans (one per
+      // short part); they share runId so its cost is counted once.
+      runId: { type: String, default: null },
+      latencyMs: { type: Number, default: null },
+      llm: {
+        provider: { type: String, default: null },
+        model: { type: String, default: null },
+        inputTokens: { type: Number, default: 0 },
+        outputTokens: { type: Number, default: 0 },
+      },
       trace: [
         {
           _id: false,

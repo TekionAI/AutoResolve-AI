@@ -183,13 +183,47 @@ def _context_for_model(ro: dict, shortages: List[dict], labour_rate: float) -> s
     return json.dumps(payload, default=str)
 
 
-def llm_decide(ro: dict, shortages: List[dict], labour_rate: float = 1500) -> dict:
-    """Returns the decision as a plain dict. Raises on any failure."""
-    model = _model().with_structured_output(LLMDecision)
-    result = model.invoke([
+def model_name() -> Optional[str]:
+    """The model actually called (AGENT_MODEL or the provider's default)."""
+    provider = llm_provider()
+    if not provider:
+        return None
+    defaults = {
+        "anthropic": DEFAULT_ANTHROPIC_MODEL,
+        "gemini": DEFAULT_GEMINI_MODEL,
+        "openai": DEFAULT_OPENAI_MODEL,
+    }
+    return os.getenv("AGENT_MODEL", "").strip() or defaults.get(provider)
+
+
+def _usage_of(raw) -> dict:
+    """#56: tokens the provider reports for one call (0 if it reports none)."""
+    usage = getattr(raw, "usage_metadata", None) or {}
+    return {
+        "provider": llm_provider(),
+        "model": model_name(),
+        "inputTokens": int(usage.get("input_tokens") or 0),
+        "outputTokens": int(usage.get("output_tokens") or 0),
+    }
+
+
+def llm_decide_with_usage(ro: dict, shortages: List[dict], labour_rate: float = 1500):
+    """Returns (decision as a plain dict, token usage). Raises on any failure."""
+    model = _model().with_structured_output(LLMDecision, include_raw=True)
+    out = model.invoke([
         ("system", SYSTEM_PROMPT),
         ("human", _context_for_model(ro, shortages, labour_rate)),
     ])
-    if isinstance(result, dict):
-        result = LLMDecision(**result)
-    return result.model_dump()
+    raw = out.get("raw") if isinstance(out, dict) and "raw" in out else None
+    parsed = out.get("parsed") if isinstance(out, dict) and "raw" in out else out
+    if parsed is None:
+        error = out.get("parsing_error") if isinstance(out, dict) else None
+        raise error or RuntimeError("LLM returned no plan")
+    if isinstance(parsed, dict):
+        parsed = LLMDecision(**parsed)
+    return parsed.model_dump(), _usage_of(raw)
+
+
+def llm_decide(ro: dict, shortages: List[dict], labour_rate: float = 1500) -> dict:
+    """Returns the decision as a plain dict. Raises on any failure."""
+    return llm_decide_with_usage(ro, shortages, labour_rate)[0]

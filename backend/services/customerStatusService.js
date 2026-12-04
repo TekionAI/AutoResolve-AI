@@ -14,6 +14,7 @@ const {
   linkExpired,
   buildPublicStatus,
 } = require("../utils/customerStatus");
+const { emitArcEvent, maskPhone } = require("./arcEventService");
 
 // Keep the newest updates only, so the document does not grow forever.
 const MAX_UPDATES = 30;
@@ -150,6 +151,25 @@ const notifyCustomerOfEtaChange = async ({
   console.log(
     `Customer update for ${repairOrder.roNumber} (SMS simulated, to ${update.to || "no phone"}): ${text}`
   );
+
+  // #49: hand the drafted message to Tekion ARC, which owns customer contact
+  await emitArcEvent("customer.update_drafted", {
+    dealershipId: repairOrder.dealership?._id || repairOrder.dealership,
+    repairOrder: repairOrder._id,
+    roNumber: repairOrder.roNumber,
+    summary,
+    data: {
+      roNumber: repairOrder.roNumber,
+      kind,
+      channel: "sms",
+      to: maskPhone(update.to),
+      text,
+      summary,
+      partEta: newEta ? new Date(newEta).toISOString() : null,
+      readyBy: readyBy ? new Date(readyBy).toISOString() : null,
+    },
+    now,
+  });
 
   return { ...update, roNumber: repairOrder.roNumber, link: url };
 };

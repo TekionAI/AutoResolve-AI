@@ -5,10 +5,11 @@
 // Switched on with AGENT_ENABLED=true. recommendationService falls back to
 // the formula if anything here throws (agent down, slow, bad answer).
 
+const crypto = require("crypto");
 const axios = require("axios");
 const Recommendation = require("../models/Recommendation");
 
-const AGENT_TRIGGERS = ["ro_created_short", "part_added_mid_job", "eta_slip", "manual"];
+const AGENT_TRIGGERS = ["ro_created_short", "part_added_mid_job", "eta_slip", "transfer_declined", "manual"];
 
 const agentEnabled = () =>
   String(process.env.AGENT_ENABLED || "").toLowerCase() === "true";
@@ -183,6 +184,17 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
       warnings: plan.warnings || [],
       // #44
       guardrails: agentResult.guardrails || null,
+      // #56
+      runId: agentResult.runId || null,
+      latencyMs: Number.isFinite(agentResult.latencyMs) ? agentResult.latencyMs : null,
+      llm: agentResult.llmUsage
+        ? {
+            provider: agentResult.llmUsage.provider || null,
+            model: agentResult.llmUsage.model || null,
+            inputTokens: Number(agentResult.llmUsage.inputTokens) || 0,
+            outputTokens: Number(agentResult.llmUsage.outputTokens) || 0,
+          }
+        : { provider: null, model: null, inputTokens: 0, outputTokens: 0 },
       trace: (agentResult.trace || []).map((t) => ({
         step: t.step,
         tool: t.tool,
@@ -222,6 +234,7 @@ const generateAgentRecommendations = async (repairOrder, { trigger, shortageFor 
   // Nothing short: same result as the formula, no agent call needed
   if (shortages.length === 0) return [];
 
+  const started = Date.now();
   const agentResult = await callAgent({
     repairOrderId: String(repairOrder._id),
     dealershipId: String(repairOrder.dealership),
@@ -232,11 +245,16 @@ const generateAgentRecommendations = async (repairOrder, { trigger, shortageFor 
       localAvailable: s.localAvailableQuantity,
       reservedForThisRO: s.alreadyReservedQuantity,
       onOrder: s.onOrderQuantity,
+      // #51: sister stores that declined; the agent must not ask them again
+      excludeSourceIds: s.excludedSourceIds || [],
     })),
   });
 
   // Keep the caller's trigger name (e.g. "scan" from the stall watcher)
   agentResult.trigger = trigger || agentResult.trigger;
+  // #56: end-to-end time as the backend saw it, and one id per run
+  agentResult.latencyMs = Date.now() - started;
+  agentResult.runId = crypto.randomUUID();
 
   const now = new Date();
   const saved = [];

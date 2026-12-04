@@ -2,6 +2,7 @@ const Inventory = require("../models/Inventory");
 const Recommendation = require("../models/Recommendation");
 const { findSourceOptions } = require("./sourcingService");
 const { onOrderFor } = require("./stockAllocationService");
+const { declinedSourcesFor } = require("./transferService");
 const {
   agentEnabled,
   generateAgentRecommendations,
@@ -56,6 +57,9 @@ const computeShortage = async (repairOrder, item, ignoreIncomingStockIds = []) =
     alreadyReservedQuantity,
     onOrderQuantity,
     shortageQuantity,
+    // #51: sister stores that said no to this part for this order
+    excludedSourceIds:
+      shortageQuantity > 0 ? await declinedSourcesFor(repairOrder._id, part._id) : [],
   };
 };
 
@@ -95,6 +99,7 @@ const generateRecommendationsForRepairOrder = async (
     const {
       localAvailableQuantity,
       shortageQuantity,
+      excludedSourceIds,
     } = await computeShortage(repairOrder, item, ignoreIncomingStockIds);
 
     if (shortageQuantity === 0) {
@@ -104,7 +109,8 @@ const generateRecommendationsForRepairOrder = async (
     const sourcingResult = await findSourceOptions(
       repairOrder.dealership,
       part._id,
-      shortageQuantity
+      shortageQuantity,
+      { excludeDealershipIds: excludedSourceIds }
     );
 
     const combinedPlan = sourcingResult.combinedPlan;

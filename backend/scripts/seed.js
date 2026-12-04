@@ -40,6 +40,7 @@ const Notification = require("../models/Notification");
 const Recommendation = require("../models/Recommendation");
 const IncomingStock = require("../models/IncomingStock");
 const StallEvent = require("../models/StallEvent");
+const PreflightRun = require("../models/PreflightRun");
 
 const TIME_ZONE = "Asia/Kolkata";
 const EMAIL_DOMAIN = "autoresolve.demo";
@@ -166,6 +167,11 @@ const TECHNICIANS = [
   { key: "meena", name: "Meena Kulkarni", skills: ["AC Service", "General Service", "Oil Change", "AC", "Engine"] },
 ];
 
+const SISTER_MANAGERS = [
+  { store: "east", name: "Sunil Pawar" },
+  { store: "mumbai", name: "Asha Fernandes" },
+];
+
 const STAFF = [
   { key: "manager", name: "Priya Sharma", role: "Manager" },
   { key: "advisor", name: "Rahul Mehta", role: "Service Advisor" },
@@ -174,8 +180,10 @@ const STAFF = [
 
 // The day's repair orders, in the order they were opened (stock is reserved
 // in this order, exactly like createRepairOrder does).
-//   state: completed | inProgress | scheduled | ready | waiting
-//   slot:  [technician, bay, "HH:mm" start] for completed/in progress/scheduled
+//   state: completed | inProgress | scheduled | ready | waiting | booked
+//   slot:  [technician, bay, "HH:mm" start] for completed/in progress/scheduled/booked
+//   booked: appointment on the next working day (#47 pre-flight check);
+//           expectShort marks one that cannot get all its parts
 const REPAIR_ORDERS = [
   { n: 1001, state: "completed", slot: ["anil", "B3", "09:00"], customer: ["Amit Deshpande", "9822000101"], vehicle: ["Maruti Suzuki", "Swift", "MH12AB1001", 32000], op: ["Oil Change", 45], parts: { oilFilter: 1, oil: 1 }, priority: "Low" },
   { n: 1002, state: "inProgress", slot: ["ravi", "B1", "09:30"], customer: ["Sneha Kulkarni", "9822000102"], vehicle: ["Hyundai", "Creta", "MH12AB1002", 41000], op: ["Brake Service", 90], parts: { pad: 1, disc: 1 }, priority: "High" },
@@ -193,7 +201,21 @@ const REPAIR_ORDERS = [
   { n: 1013, state: "ready", customer: ["Lata Bhosale", "9822000113"], vehicle: ["Maruti Suzuki", "Alto", "MH12AB1013", 71000], op: ["Battery Replacement", 30], parts: { battery: 1 }, priority: "Low" },
   { n: 1014, state: "ready", customer: ["Siddharth Jain", "9822000114"], vehicle: ["Maruti Suzuki", "Ertiga", "MH12AB1014", 55000], op: ["General Service", 120], parts: { oilFilter: 1, oil: 1 }, priority: "Medium" },
   { n: 1015, state: "completed", slot: ["meena", "B4", "09:00"], customer: ["Divya Nambiar", "9822000115"], vehicle: ["Renault", "Kwid", "MH12AB1015", 18000], op: ["Oil Change", 45], parts: { oilFilter: 1, oil: 1 }, priority: "Low" },
+  // #47: tomorrow's appointments, booked today, for the evening pre-flight check.
+  // RO-DEMO-1018 will stall tomorrow: no brake pads left once today's jobs
+  // hold theirs, and brake jobs here have always needed discs too.
+  { n: 1016, state: "booked", slot: ["deepak", "B6", "09:00"], customer: ["Nikhil Sawant", "9822000116"], vehicle: ["Toyota", "Innova Crysta", "MH12AB1016", 74000], op: ["General Service", 120], parts: { oilFilter: 1, oil: 1 }, priority: "Medium" },
+  { n: 1017, state: "booked", slot: ["ravi", "B1", "10:00"], customer: ["Rekha Pillai", "9822000117"], vehicle: ["Hyundai", "Creta", "MH12AB1017", 61000], op: ["Suspension Repair", 150], parts: { shock: 2 }, priority: "Medium" },
+  { n: 1018, state: "booked", expectShort: true, slot: ["imran", "B7", "11:00"], customer: ["Sanjay Kale", "9822000118"], vehicle: ["Maruti Suzuki", "Brezza", "MH12AB1018", 47000], op: ["Brake Service", 90], parts: { pad: 1 }, priority: "High" },
+  { n: 1019, state: "booked", slot: ["anil", "B4", "12:00"], customer: ["Ayesha Siddiqui", "9822000119"], vehicle: ["Kia", "Sonet", "MH12AB1019", 29000], op: ["Battery Replacement", 30], parts: { battery: 1 }, priority: "Low" },
 ];
+
+// Next working day after the demo day (Sunday is the weekly off)
+const nextWorkingDay = (day) => {
+  let next = day.plus({ days: 1 });
+  while (next.weekday === 7) next = next.plus({ days: 1 });
+  return next;
+};
 
 // ---------------------------------------------------------------------------
 // Pure builder: returns every document to insert, with ids already linked.
@@ -303,13 +325,13 @@ const buildDemoData = ({
   }));
   const techByKey = Object.fromEntries(technicians.map((t) => [t.key, t.doc]));
 
-  const userFor = (name, role, email, technician = null) => ({
+  const userFor = (name, role, email, technician = null, dealership = central) => ({
     _id: keepIds.users?.get(email) || newId(),
     name,
     email,
     password: passwordHash,
     role,
-    dealership: central,
+    dealership,
     technician,
     isActive: true,
     emailVerified: true,
@@ -320,9 +342,17 @@ const buildDemoData = ({
     ...technicians.map((t) =>
       userFor(t.doc.name, "Technician", `${t.key}@${EMAIL_DOMAIN}`, t.doc._id)
     ),
+    // #51: the sister stores' Managers approve or decline transfer requests
+    ...SISTER_MANAGERS.map((s) =>
+      userFor(s.name, "Manager", `manager.${s.store}@${EMAIL_DOMAIN}`, null, dealershipId[s.store])
+    ),
   ];
   const staffIds = users
-    .filter((u) => ["Manager", "Service Advisor"].includes(u.role))
+    .filter(
+      (u) =>
+        String(u.dealership) === String(central) &&
+        ["Manager", "Service Advisor"].includes(u.role)
+    )
     .map((u) => u._id);
 
   const repairOrders = [];
@@ -353,7 +383,8 @@ const buildDemoData = ({
     }
 
     const isWaiting = shortParts > 0;
-    if (isWaiting !== (spec.state === "waiting")) {
+    const expectWaiting = spec.state === "waiting" || (spec.state === "booked" && Boolean(spec.expectShort));
+    if (isWaiting !== expectWaiting) {
       throw new Error(
         `Seed stock does not match RO-DEMO-${spec.n}: expected ${spec.state}`
       );
@@ -365,6 +396,7 @@ const buildDemoData = ({
       scheduled: "Ready for Service",
       ready: "Ready for Service",
       waiting: "Waiting for Parts",
+      booked: isWaiting ? "Waiting for Parts" : "Ready for Service",
     }[spec.state];
 
     const [make, model, registrationNumber, mileage] = spec.vehicle;
@@ -391,7 +423,7 @@ const buildDemoData = ({
 
     if (spec.slot) {
       const [techKey, bayKey, startText] = spec.slot;
-      const start = atTime(day, startText);
+      const start = atTime(spec.state === "booked" ? nextWorkingDay(day) : day, startText);
       const end = start.plus({ minutes: duration });
       const technician = techByKey[techKey];
       const bay = bayByKey[bayKey];
@@ -409,12 +441,13 @@ const buildDemoData = ({
         serviceBay: bay._id,
         scheduledStart: start.toJSDate(),
         scheduledEnd: end.toJSDate(),
-        actualStart: spec.state === "scheduled" ? null : start.toJSDate(),
+        actualStart: ["scheduled", "booked"].includes(spec.state) ? null : start.toJSDate(),
         actualEnd: spec.state === "completed" ? end.toJSDate() : null,
         status: {
           completed: "Completed",
           inProgress: "In Progress",
           scheduled: "Scheduled",
+          booked: "Scheduled",
         }[spec.state],
         isRescheduledByAI: false,
       });
@@ -509,6 +542,7 @@ const wipeDemoData = async () => {
     }),
     Notification.deleteMany(inDemoStores),
     StallEvent.deleteMany(inDemoStores),
+    PreflightRun.deleteMany(inDemoStores),
     Schedule.deleteMany(inDemoStores),
     RepairOrder.deleteMany(inDemoStores),
     Inventory.deleteMany({
@@ -605,8 +639,11 @@ Logins (password: ${process.env.SEED_PASSWORD ? "from SEED_PASSWORD" : DEFAULT_P
   Service Advisor  advisor@${EMAIL_DOMAIN}
   Receiver         receiver@${EMAIL_DOMAIN}
   Technicians      ${TECHNICIANS.map((t) => `${t.key}@${EMAIL_DOMAIN}`).join(", ")}
+  Sister stores    ${SISTER_MANAGERS.map((s) => `manager.${s.store}@${EMAIL_DOMAIN}`).join(", ")} (approve transfer requests, #51)
 
-Stall to demo: RO-DEMO-1009 (urgent XUV700 brake job, needs 3 more pads and 2 discs).`);
+Stall to demo: RO-DEMO-1009 (urgent XUV700 brake job, needs 3 more pads and 2 discs).
+Tomorrow (${nextWorkingDay(data.day).toISODate()}): 4 bookings; RO-DEMO-1018 (Brezza brake job) will stall
+  without pads. Run the pre-flight check from the dashboard to see it.`);
 };
 
 if (require.main === module) {
@@ -621,6 +658,7 @@ if (require.main === module) {
 module.exports = {
   // #42: the same dealership, parts, suppliers, bays and technicians feed the simulator
   CATALOGUE: { DEALERSHIPS, PARTS, STOCK, VENDORS, BAYS, TECHNICIANS },
+  nextWorkingDay,
   DEMO_STORE_CODE: "DEMO-PNQ-C",
   DEFAULT_PASSWORD,
   runSeed,

@@ -26,7 +26,13 @@ const incomingStockRoutes = require("./routes/incomingStockRoutes");
 const kpiRoutes = require("./routes/kpiRoutes");
 const publicStatusRoutes = require("./routes/publicStatusRoutes");
 const assistantRoutes = require("./routes/assistantRoutes");
+const preflightRoutes = require("./routes/preflightRoutes");
+const arcEventRoutes = require("./routes/arcEventRoutes");
+const transferRoutes = require("./routes/transferRoutes");
 const { getAgentHealth } = require("./services/agentHealth");
+const { getHealthDetails } = require("./services/opsService");
+const protect = require("./middleware/authMiddleware");
+const authorize = require("./middleware/roleMiddleware");
 const {
   hideServerErrors,
   apiNotFound,
@@ -91,6 +97,9 @@ app.use("/api/auth", authRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/incoming-stock", incomingStockRoutes);
 app.use("/api/kpis", kpiRoutes);
+app.use("/api/preflight", preflightRoutes);
+app.use("/api/arc-events", arcEventRoutes);
+app.use("/api/transfers", transferRoutes);
 app.use("/api/demo", demoRoutes);
 // #48: Ask AutoResolve chat
 app.use("/api/assistant", assistantRoutes);
@@ -119,12 +128,25 @@ app.get("/api/health/agent", async (req, res) => {
   res.status(200).json({ success: true, data: health });
 });
 
+// #56: ops panel. Managers only: it shows usage and cost, not just up/down.
+app.get("/api/health/details", protect, authorize("Manager"), async (req, res) => {
+  try {
+    const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 90);
+    const details = await getHealthDetails({ dealershipId: req.user.dealership, days });
+    res.status(200).json({ success: true, data: details });
+  } catch (error) {
+    console.error("Health details failed:", error.message);
+    res.status(500).json({ success: false, message: "Could not build the ops panel" });
+  }
+});
+
 // #15: JSON 404 for unknown API routes, then the final error handler
 // (bad JSON bodies, thrown errors). Keep these after every route.
 app.use("/api", apiNotFound);
 app.use(errorHandler);
 
 const { startStallWatcher } = require("./services/stallWatcher");
+const { startPreflightScheduler } = require("./services/preflightService");
 
 const PORT = process.env.PORT || 5000;
 
@@ -138,6 +160,8 @@ const startServer = async () => {
 
   // #19: watches for stalled jobs and overdue deliveries in the background
   startStallWatcher();
+  // #47: every evening, checks tomorrow's bookings for parts that won't be there
+  startPreflightScheduler();
 };
 
 startServer();

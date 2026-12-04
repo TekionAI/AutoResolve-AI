@@ -232,6 +232,8 @@ class ShortageOverride(BaseModel):
     localAvailable: int = Field(default=0, ge=0)
     reservedForThisRO: int = Field(default=0, ge=0)
     onOrder: int = Field(default=0, ge=0)
+    # #51: sister stores that declined a transfer for this part
+    excludeSourceIds: List[str] = Field(default_factory=list)
 
 
 class AgentRequest(BaseModel):
@@ -239,7 +241,7 @@ class AgentRequest(BaseModel):
     repairOrderId: str = Field(min_length=3, max_length=64)
     dealershipId: Optional[str] = None
     trigger: Literal[
-        "ro_created_short", "part_added_mid_job", "eta_slip", "manual"
+        "ro_created_short", "part_added_mid_job", "eta_slip", "transfer_declined", "manual"
     ] = "manual"
     shortages: Optional[List[ShortageOverride]] = None
 

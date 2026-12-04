@@ -3,6 +3,7 @@ const express = require("express");
 const {
   handleArcRepairOrderEvent,
 } = require("../controllers/webhookController");
+const { receiveArcEvent } = require("../controllers/arcEventController");
 
 const router = express.Router();
 
@@ -14,6 +15,14 @@ router.post(
   "/arc/repair-order",
   express.raw({ type: "*/*", limit: "100kb" }),
   handleArcRepairOrderEvent
+);
+
+// #49: stand-in for Tekion ARC's own endpoint, so outbound events can be
+// delivered and their signatures checked in demos and CI.
+router.post(
+  "/arc/events-receiver",
+  express.raw({ type: "*/*", limit: "100kb" }),
+  receiveArcEvent
 );
 
 module.exports = router;
