@@ -74,6 +74,8 @@ const api = async (path, { token, ...options } = {}) => {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      // #38: API clients ask for the token in the body (browsers get a cookie)
+      "X-Auth-Mode": "bearer",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
@@ -145,7 +147,64 @@ const run = async () => {
     health.body.realtime?.mode === "change-streams",
     `real-time updates use change streams (${JSON.stringify(health.body.realtime)})`
   );
-  const token = login.body.token;
+  let token = login.body.token;
+
+  // ---------------------------------------------------------------------
+  // #38: httpOnly cookie sessions and token revocation
+  console.log("\n[1b] Browser login uses an httpOnly cookie and can be revoked...");
+  {
+    const FRONT = "http://localhost:5173"; // always in the CORS allow-list
+    const browserLogin = await fetch(`${API_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: FRONT },
+      body: JSON.stringify({ email, password }),
+    });
+    const loginBody = await browserLogin.json().catch(() => ({}));
+    const setCookie = browserLogin.headers.getSetCookie().join("; ");
+    expect(browserLogin.status === 200, "browser login succeeds");
+    expect(!loginBody.token, "browser login keeps the token out of the response body");
+    expect(/ar_session=/.test(setCookie), "login sets the ar_session cookie");
+    expect(/HttpOnly/i.test(setCookie), "the session cookie is httpOnly");
+    const cookie = setCookie.match(/ar_session=[^;]+/)[0];
+
+    const asBrowser = (path, options = {}) =>
+      fetch(`${API_URL}${path}`, {
+        ...options,
+        headers: { "Content-Type": "application/json", Cookie: cookie, ...(options.headers || {}) },
+      });
+
+    const meRes = await asBrowser("/auth/me", { headers: { Origin: FRONT } });
+    const meBody = await meRes.json().catch(() => ({}));
+    expect(meRes.status === 200 && meBody.data?.email === email, "the cookie alone restores the session");
+
+    const ticketRes = await asBrowser("/auth/socket-ticket", { headers: { Origin: FRONT } });
+    const ticket = (await ticketRes.json().catch(() => ({}))).data?.ticket;
+    expect(ticketRes.status === 200 && Boolean(ticket), "a socket ticket is issued");
+    const ticketAsLogin = await api("/auth/me", { token: ticket });
+    expect(ticketAsLogin.status === 401, "a socket ticket can't be used as a login token");
+
+    const forged = await asBrowser("/auth/logout-all", {
+      method: "POST",
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(forged.status === 403, "a cookie request from another site is blocked (CSRF)");
+
+    const out = await asBrowser("/auth/logout", { method: "POST", headers: { Origin: FRONT } });
+    expect(out.status === 200, "logout succeeds");
+    expect(/ar_session=;|Expires=Thu, 01 Jan 1970/i.test(out.headers.getSetCookie().join("; ")), "logout clears the cookie");
+    const afterLogout = await asBrowser("/auth/me", { headers: { Origin: FRONT } });
+    expect(afterLogout.status === 401, "the logged-out token is revoked even if replayed");
+    expect((await api("/auth/me", { token })).status === 200, "other sessions stay logged in");
+
+    // Log out everywhere: every older token ends, a fresh login works
+    const spare = (await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) })).body.token;
+    const everywhere = await api("/auth/logout-all", { method: "POST", token: spare });
+    expect(everywhere.status === 200, "log out everywhere succeeds");
+    expect((await api("/auth/me", { token })).status === 401, "log out everywhere ends older tokens");
+
+    token = (await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) })).body.token;
+    expect((await api("/auth/me", { token })).status === 200, "a fresh login works after log out everywhere");
+  }
 
   const newRepairOrder = (suffix, quantity) => ({
     roNumber: `RO-CI-${runId}-${suffix}`,
