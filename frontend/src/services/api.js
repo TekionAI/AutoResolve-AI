@@ -1,23 +1,44 @@
 import axios from 'axios';
 
+// #38: the login token lives in an httpOnly cookie that page scripts can't
+// read. Every request sends it automatically (withCredentials).
+// VITE_API_BASE_URL may be absolute (https://backend.onrender.com/api) or
+// relative (/api) when the frontend proxies /api/* to the backend.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+
+// Tokens from before #38 were kept in localStorage: remove them for good.
+try {
+  localStorage.removeItem('token');
+} catch {
+  // storage unavailable (private mode): nothing to clean
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
-  headers: { 'Content-Type': 'application/json' }
+  baseURL: API_BASE_URL,
+  withCredentials: true,
+  headers: {
+    'Content-Type': 'application/json',
+    // Marks our own calls; the server's CSRF check accepts it when a privacy
+    // setting strips the Origin header.
+    'X-Requested-With': 'XMLHttpRequest',
+  },
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+// Calls whose 401 means "not logged in" or "wrong password", not "session ended"
+const NO_REDIRECT = ['/auth/me', '/auth/login', '/auth/logout'];
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/login';
+    const url = error.config?.url || '';
+    const quiet = NO_REDIRECT.some((path) => url.includes(path));
+    if (error.response?.status === 401 && !quiet) {
+      try {
+        localStorage.removeItem('user');
+      } catch {
+        // ignore
+      }
+      if (window.location.pathname !== '/login') window.location.href = '/login';
     }
     return Promise.reject(error);
   }

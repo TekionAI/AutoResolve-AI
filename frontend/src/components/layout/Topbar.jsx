@@ -7,14 +7,15 @@ import {
   LogOut,
   Check,
   X,
-  RefreshCw
+  RefreshCw,
+  ShieldOff
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
 export default function Topbar({ toggleSidebar }) {
-  const { user, logout } = useAuth();
+  const { user, logout, logoutEverywhere } = useAuth();
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -259,6 +260,18 @@ export default function Topbar({ toggleSidebar }) {
             aria-label="Logout"
           >
             <LogOut size={18} />
+          </button>
+
+          {/* #38: ends every session of this user (lost phone, shared PC) */}
+          <button
+            onClick={() => {
+              if (window.confirm('Log out on every device, including this one?')) logoutEverywhere();
+            }}
+            className="p-2 text-slate-400 hover:text-amber-400 hover:bg-amber-400/10 rounded-lg transition-colors"
+            title="Log out on every device"
+            aria-label="Log out on every device"
+          >
+            <ShieldOff size={18} />
           </button>
         </div>
 

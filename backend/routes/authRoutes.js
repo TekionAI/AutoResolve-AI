@@ -11,6 +11,10 @@ const {
   getPublicDealerships,
   verifyEmail,
   resendVerification,
+  me,
+  logout,
+  logoutAll,
+  socketTicket,
 } = require("../controllers/authController");
 
 const protect = require("../middleware/authMiddleware");
@@ -62,6 +66,12 @@ router.post("/login", loginLimiter, login);
 router.get("/dealerships", getPublicDealerships); // sign-up dropdown
 router.post("/verify-email", verifyLimiter, verifyEmail);
 router.post("/resend-verification", resendLimiter, resendVerification);
+
+// #38: cookie session
+router.get("/me", protect, me);
+router.post("/logout", logout); // no protect: must clear even an expired cookie
+router.post("/logout-all", protect, logoutAll);
+router.get("/socket-ticket", protect, socketTicket);
 
 // Manager-only user management
 router.get("/users", protect, authorize("Manager"), getUsers);
