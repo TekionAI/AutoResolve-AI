@@ -58,6 +58,7 @@ router.get(
   protect,
   authorize("Manager", "Service Advisor", "Technician"),
   getTimeline
+  );
 // #37: warranty check (rules over the warranty policies, with clause citations)
 router.post(
   "/:id/warranty-check",
