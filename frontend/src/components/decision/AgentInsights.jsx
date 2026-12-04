@@ -13,7 +13,9 @@ import {
   IndianRupee,
   AlertTriangle,
   Lightbulb,
-  Wrench
+  Wrench,
+  Leaf,
+  CloudOff
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
@@ -388,13 +390,51 @@ export function CostComparisonCard({ rec }) {
             <p className="text-xs text-slate-400">{label}</p>
             <p className="mt-1 text-sm font-semibold text-white">{rupees(plan.cost)}</p>
             <p className="text-xs text-slate-400">parts in {plan.etaHours}h</p>
+            {plan.co2Kg != null && (
+              <p className="text-xs text-emerald-400/80">~{plan.co2Kg} kg CO₂</p>
+            )}
           </div>
         ))}
       </div>
       <p className="mt-3 text-xs text-slate-500">
         Idle bay valued at {rupees(cc.labourRatePerHour)} per hour (dealership labour rate).
+        {cc.priority && cc.priority !== 'balanced' && (
+          <> Manager priority: {cc.priority === 'fastest' ? 'Fastest' : 'Cheapest'}.</>
+        )}
       </p>
     </div>
+  );
+}
+
+// #58: this plan was made without the AI (agent off, down or too slow)
+export function FallbackBanner({ rec }) {
+  if (rec.generatedBy === 'agent' || !rec.fallbackReason) return null;
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+      <CloudOff size={18} className="mt-0.5 shrink-0 text-amber-400" />
+      <div className="text-sm">
+        <p className="font-semibold text-amber-300">Planned without the AI</p>
+        <p className="mt-0.5 text-slate-300">
+          {rec.fallbackReason}. Stock, prices and delivery times are still live, and
+          approving and applying work exactly the same. Generate again once the AI is back
+          for the agent&apos;s full plan (return slot, customer SMS, guardrails).
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// #59: rough CO2 of getting this part here
+export function Co2Note({ rec }) {
+  if (rec.co2Kg == null) return null;
+  return (
+    <span
+      className="flex items-center gap-1.5 text-emerald-400/90"
+      title="Estimate: one round trip by a small diesel van per source, 0.25 kg CO₂ per km"
+    >
+      <Leaf size={15} />
+      ~{rec.co2Kg} kg CO₂ to bring these parts in
+    </span>
   );
 }
 

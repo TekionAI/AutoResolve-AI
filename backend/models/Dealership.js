@@ -68,6 +68,13 @@ const dealershipSchema = new mongoose.Schema(
       default: 1500,
       min: 0,
     },
+    // #57: what sourcing plans are optimised for. Set by a Manager in the
+    // AI Decision Centre; the agent and the formula both follow it.
+    sourcingPriority: {
+      type: String,
+      enum: ["Balanced", "Fastest", "Cheapest"],
+      default: "Balanced",
+    },
     isActive: {
       type: Boolean,
       default: true,

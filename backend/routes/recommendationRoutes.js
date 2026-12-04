@@ -4,6 +4,9 @@ const {
   generateSourcingRecommendations,
   getAllRecommendations,
   getAgentLearningSummary,
+  getSourcingSettings,
+  updateSourcingPriority,
+  setAiOutage,
 } = require("../controllers/recommendationController");
 
 const protect = require("../middleware/authMiddleware");
@@ -17,6 +20,16 @@ router.get(
   authorize("Manager", "Service Advisor"),
   getAllRecommendations
 );
+
+// #57: what plans are optimised for; #58: simulated AI outage (demo)
+router.get(
+  "/settings",
+  protect,
+  authorize("Manager", "Service Advisor"),
+  getSourcingSettings
+);
+router.put("/priority", protect, authorize("Manager"), updateSourcingPriority);
+router.post("/ai-outage", protect, authorize("Manager"), setAiOutage);
 
 // #46: what the agent has learned
 router.get(

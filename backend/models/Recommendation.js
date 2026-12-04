@@ -111,6 +111,7 @@ const recommendationSchema = new mongoose.Schema(
           type: Number,
           default: 0,
         },
+        co2Kg: { type: Number, default: null }, // #59
       },
     ],
     sourcingOptions: [
@@ -187,8 +188,17 @@ const recommendationSchema = new mongoose.Schema(
           type: Boolean,
           default: false,
         },
+        // #59: one-way road distance and the CO2 of one van round trip
+        distanceKm: { type: Number, default: null },
+        co2Kg: { type: Number, default: null },
       },
     ],
+    // #57: what the plan was optimised for (balanced | fastest | cheapest)
+    sourcingPriority: { type: String, default: null },
+    // #59: CO2 of the chosen sources for this part (one trip per source)
+    co2Kg: { type: Number, default: null },
+    // #58: why the agent was not used, when the formula planned this
+    fallbackReason: { type: String, default: null },
     proposedSchedule: {
       repairOrderToMoveForward: {
         type: mongoose.Schema.Types.ObjectId,
