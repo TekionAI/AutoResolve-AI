@@ -27,6 +27,7 @@ CHECKS = [
     "within_shortfall",
     "price_matches_tools",
     "respects_manager_rejection",
+    "follows_manager_priority",
     "totals_add_up",
     "alternate_known",
     "alternate_in_stock",
@@ -111,6 +112,33 @@ def check_sources(plan: dict, shortages: List[dict]) -> List[dict]:
                 f"Gets {covered} x {part['name']} but only {part['shortfall']} are short.",
             ))
     return violations
+
+
+def check_priority(plan: dict, shortages: List[dict]) -> List[dict]:
+    """#57: a Fastest plan must be as fast, and a Cheapest plan as cheap, as
+    the best way the tools found to source the same parts in full."""
+    priority = planner.normalize_priority(plan.get("priority"))
+    sources = plan.get("sources") or []
+    if priority == "balanced" or not sources or (plan.get("totals") or {}).get("shortfall", 0) > 0:
+        return []
+    sourced_ids = {src.get("partId") for src in sources}
+    sourced = [s for s in shortages if s["partId"] in sourced_ids]
+    best = planner.plan_variant(sourced, priority)
+    if best["shortfall"] > 0:
+        return []
+    eta = max(float(src.get("etaHours", 0)) for src in sources)
+    cost = sum(float(src.get("estimatedCost", 0)) for src in sources)
+    if priority == "fastest" and eta > best["etaHours"] + 0.05:
+        return [_violation(
+            "follows_manager_priority",
+            f"Manager asked for Fastest, but parts arrive in {eta:g}h when {best['etaHours']:g}h is possible.",
+        )]
+    if priority == "cheapest" and cost > best["cost"] + 1:
+        return [_violation(
+            "follows_manager_priority",
+            f"Manager asked for Cheapest, but the parts cost ₹{cost:,.0f} when ₹{best['cost']:,.0f} is possible.",
+        )]
+    return []
 
 
 def check_alternate(plan: dict, shortages: List[dict]) -> List[dict]:
@@ -262,6 +290,7 @@ def check_plan(
     means no "block" violation."""
     violations = (
         check_sources(plan, shortages)
+        + check_priority(plan, shortages)
         + check_alternate(plan, shortages)
         + check_totals(plan)
         + check_schedule(plan, ro, now)
@@ -283,7 +312,7 @@ def check_plan(
 #   EXPLANATION_CHECKS  use the template explanation
 PLAN_CHECKS = {
     "known_source", "positive_quantity", "within_source_stock", "within_shortfall",
-    "price_matches_tools", "respects_manager_rejection", "totals_add_up",
+    "price_matches_tools", "respects_manager_rejection", "follows_manager_priority", "totals_add_up",
     "alternate_known", "alternate_in_stock", "alternate_warranty_safe",
 }
 SLOT_CHECKS = {"rebook_only_when_covered", "slot_in_future", "slot_after_parts"}

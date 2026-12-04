@@ -8,8 +8,24 @@ const {
   estimateTransferHours,
   getSisterReliability,
 } = require("./sisterStoreService");
+const { failIfOutage } = require("./aiOutage");
+const { roadKm, tripCo2Kg } = require("../utils/emissions");
 
-const calculateJavaScriptScores = (options, requiredQuantity, partUnitPrice) => {
+// #57: (delivery, price, reliability) weights per manager priority. Same as
+// ai-service PRIORITY_WEIGHTS (main.py and agent/planner.py).
+const PRIORITY_WEIGHTS = {
+  balanced: [0.5, 0.2, 0.3],
+  fastest: [0.7, 0.1, 0.2],
+  cheapest: [0.2, 0.6, 0.2],
+};
+
+const normalizePriority = (value) => {
+  const key = String(value || "").trim().toLowerCase();
+  return PRIORITY_WEIGHTS[key] ? key : "balanced";
+};
+
+const calculateJavaScriptScores = (options, requiredQuantity, partUnitPrice, priority = "balanced") => {
+  const [wDelivery, wPrice, wReliability] = PRIORITY_WEIGHTS[normalizePriority(priority)];
   const rankedOptions = options.map((option) => {
     const deliveryScore = Math.max(
       0,
@@ -22,9 +38,9 @@ const calculateJavaScriptScores = (options, requiredQuantity, partUnitPrice) => 
     );
 
     const score =
-      deliveryScore * 0.5 +
-      costScore * 0.2 +
-      option.reliabilityScore * 0.3;
+      deliveryScore * wDelivery +
+      costScore * wPrice +
+      option.reliabilityScore * wReliability;
 
     return {
       ...option,
@@ -90,8 +106,9 @@ const findSourceOptions = async (
   dealershipId,
   partId,
   requiredQuantity,
-  { excludeDealershipIds = [] } = {}
+  { excludeDealershipIds = [], priority = "balanced" } = {}
 ) => {
+  const rankPriority = normalizePriority(priority); // #57
   const part = await Part.findById(partId);
 
   if (!part) {
@@ -142,6 +159,10 @@ const findSourceOptions = async (
         sisterReliability.get(String(stock.dealership._id)) ??
         DEFAULT_RELIABILITY,
     });
+    // #59: one van round trip from that store
+    const last = options[options.length - 1];
+    last.distanceKm = roadKm(destination?.location, stock.dealership.location);
+    last.co2Kg = tripCo2Kg(last.distanceKm);
   }
 
   for (const stock of vendorStock) {
@@ -155,12 +176,17 @@ const findSourceOptions = async (
       estimatedDeliveryHours: stock.estimatedDeliveryHours,
       reliabilityScore: stock.vendor.reliabilityScore,
     });
+    const last = options[options.length - 1];
+    last.distanceKm = roadKm(destination?.location, stock.vendor.address); // #59
+    last.co2Kg = tripCo2Kg(last.distanceKm);
   }
 
   let rankedOptions;
   let combinedPlan;
+  let rankedBy = "ai-service"; // #58: which scorer ranked the options
 
   try {
+    failIfOutage(); // #58: a simulated outage takes the JavaScript fallback
     const aiServiceUrl =
       process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
 
@@ -169,6 +195,7 @@ const findSourceOptions = async (
       {
         partUnitPrice: part.unitPrice,
         requiredQuantity,
+        priority: rankPriority, // #57
         options: options.map((option) => ({
           ...option,
           sourceId: String(option.sourceId),
@@ -198,7 +225,13 @@ const findSourceOptions = async (
       ])
     );
 
+    // The AI service echoes only the fields it knows; keep our extras (#59 CO2)
+    const originalOptions = new Map(
+      options.map((option) => [`${option.sourceType}:${String(option.sourceId)}`, option])
+    );
+
     const restoreSourceId = (option) => ({
+      ...(originalOptions.get(`${option.sourceType}:${option.sourceId}`) || {}),
       ...option,
       sourceId:
         originalSources.get(
@@ -226,10 +259,12 @@ const findSourceOptions = async (
       );
     }
 
+    rankedBy = "javascript";
     rankedOptions = calculateJavaScriptScores(
       options,
       requiredQuantity,
-      part.unitPrice
+      part.unitPrice,
+      rankPriority
     );
 
     combinedPlan = buildCombinedPlan(
@@ -247,10 +282,14 @@ const findSourceOptions = async (
     requiredQuantity,
     options: rankedOptions,
     combinedPlan,
+    rankedBy,
+    priority: rankPriority,
   };
 };
 
 module.exports = {
+  normalizePriority,
+  PRIORITY_WEIGHTS,
   findSourceOptions,
   // Exported for unit tests (tests/sourcingScoring.test.js).
   calculateJavaScriptScores,

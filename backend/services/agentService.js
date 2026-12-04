@@ -8,6 +8,8 @@
 const crypto = require("crypto");
 const axios = require("axios");
 const Recommendation = require("../models/Recommendation");
+const { failIfOutage } = require("./aiOutage");
+const { planCo2Kg } = require("../utils/emissions");
 
 const AGENT_TRIGGERS = ["ro_created_short", "part_added_mid_job", "eta_slip", "transfer_declined", "manual"];
 
@@ -27,6 +29,7 @@ const serviceHeaders = () =>
 
 // #46: what the agent has learned from deliveries and manager decisions
 const getAgentLearning = async (dealershipId) => {
+  failIfOutage(); // #58
   const response = await axios.post(
     `${aiServiceUrl()}/api/v1/agent/learning`,
     { dealershipId: String(dealershipId) },
@@ -36,6 +39,7 @@ const getAgentLearning = async (dealershipId) => {
 };
 
 const callAgent = async (body) => {
+  failIfOutage(); // #58: a simulated outage fails like a refused connection
   const response = await axios.post(
     `${aiServiceUrl()}/api/v1/agent/resolve`,
     body,
@@ -76,6 +80,7 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     estimatedDeliveryHours: s.etaHours,
     estimatedCost: s.estimatedCost,
     score: s.score || 0,
+    co2Kg: s.co2Kg ?? null, // #59
   }));
 
   const best = proposedSources[0];
@@ -116,6 +121,9 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     quotedDeliveryHours: o.quotedEtaHours ?? o.etaHours,
     learned: Array.isArray(o.learned) ? o.learned.slice(0, 5) : [],
     rejectedHere: Boolean(o.rejectedHere),
+    // #59
+    distanceKm: o.distanceKm ?? null,
+    co2Kg: o.co2Kg ?? null,
   }));
 
   const alt =
@@ -174,6 +182,12 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     estimatedCostSaved: Math.max(0, listPrice * allocatedQuantity - totalCost),
     status: "Pending",
     generatedBy: "agent",
+    // #57 / #59
+    sourcingPriority: agentResult.priority || null,
+    fallbackReason: null, // #58: the agent planned this one
+    co2Kg: proposedSources.length
+      ? planCo2Kg(partSources.map((src) => ({ ...src, co2Kg: src.co2Kg ?? null })))
+      : null,
     agent: {
       mode: agentResult.mode || null,
       trigger: agentResult.trigger || null,

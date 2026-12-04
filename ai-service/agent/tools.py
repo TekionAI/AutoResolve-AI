@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 from .db import to_object_id
+from .emissions import road_km
 from .history import effects as history_effects
 from .history import summarize as summarize_history
 
@@ -119,6 +120,8 @@ class AgentTools:
             "timeZone": d.get("timeZone") or "Asia/Kolkata",
             "weeklyOffs": d.get("weeklyOffs") or [7],
             "labourRatePerHour": d.get("labourRatePerHour", 1500),
+            # #57: what the manager wants plans optimised for
+            "sourcingPriority": (d.get("sourcingPriority") or "Balanced").lower(),
         }
 
     # ----------------------------------------------------------------- stock
@@ -161,10 +164,12 @@ class AgentTools:
                 "unitPrice": unit_price,
                 "etaHours": sister_eta_hours(dealership, sister),
                 "reliabilityScore": SISTER_RELIABILITY,
+                # #59: one-way road distance, for the CO2 estimate
+                "distanceKm": road_km(dealership.get("location"), loc)[0],
             })
         return options
 
-    def check_vendors(self, part_id: str) -> List[dict]:
+    def check_vendors(self, part_id: str, dealership: Optional[dict] = None) -> List[dict]:
         rows = self.db.vendorinventories.find({
             "part": to_object_id(part_id),
             "isAvailable": True,
@@ -185,6 +190,8 @@ class AgentTools:
                 "unitPrice": float(row.get("unitPrice", 0) or 0),
                 "etaHours": float(row.get("estimatedDeliveryHours", vendor.get("averageDeliveryTime", 24)) or 0),
                 "reliabilityScore": float(vendor.get("reliabilityScore", 80) or 80),
+                # #59: vendors have an address but rarely coordinates
+                "distanceKm": road_km((dealership or {}).get("location"), addr)[0] if dealership else None,
             })
         return options
 

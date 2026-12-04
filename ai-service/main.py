@@ -95,6 +95,15 @@ def health_check():
     }
 
 
+# #57: (delivery, price, reliability) weights per manager priority. Kept in
+# step with agent/planner.py by tests/test_priority_co2.py.
+PRIORITY_WEIGHTS = {
+    "balanced": (0.5, 0.2, 0.3),
+    "fastest": (0.7, 0.1, 0.2),
+    "cheapest": (0.2, 0.6, 0.2),
+}
+
+
 class SourceOption(BaseModel):
     sourceType: str
     sourceId: str
@@ -110,6 +119,8 @@ class SourcingRequest(BaseModel):
     partUnitPrice: float = Field(gt=0)
     requiredQuantity: int = Field(gt=0)
     options: List[SourceOption]
+    # #57: the manager's priority changes the weights
+    priority: Literal["balanced", "fastest", "cheapest"] = "balanced"
 
 
 @api.post("/sourcing/rank")
@@ -131,10 +142,12 @@ def rank_sourcing_options(request: SourcingRequest):
                 ) * 20
             )
 
+            # #57: same weights as the agent (agent/planner.py PRIORITY_WEIGHTS)
+            w_delivery, w_price, w_reliability = PRIORITY_WEIGHTS[request.priority]
             final_score = (
-                delivery_score * 0.5
-                + cost_score * 0.2
-                + option.reliabilityScore * 0.3
+                delivery_score * w_delivery
+                + cost_score * w_price
+                + option.reliabilityScore * w_reliability
             )
 
             result = option.model_dump()
@@ -239,6 +252,8 @@ class ShortageOverride(BaseModel):
 class AgentRequest(BaseModel):
     # Database id or RO number (e.g. "RO-DEMO-1009")
     repairOrderId: str = Field(min_length=3, max_length=64)
+    # #57: overrides the dealership's saved priority for this run
+    priority: Optional[Literal["balanced", "fastest", "cheapest"]] = None
     dealershipId: Optional[str] = None
     trigger: Literal[
         "ro_created_short", "part_added_mid_job", "eta_slip", "transfer_declined", "manual"

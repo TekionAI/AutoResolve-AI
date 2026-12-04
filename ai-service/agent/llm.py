@@ -75,7 +75,12 @@ Rules:
   has stock: a manager already said no to it for this job.
 - Only quote figures that appear in the input. Never show prices or supplier
   names in the customerMessage.
-- Balance speed, price and reliability; explain the trade-off in plain words.
+- managerPriority says what the manager wants (#57). "balanced": weigh speed, price,
+  reliability and the idle-bay cost. "fastest": get every part here as soon as possible,
+  then the lowest price. "cheapest": the lowest parts cost, then the soonest arrival.
+  Always cover every unit you can first. Explain the trade-off in plain words.
+- Each option has co2Kg (one van round trip; a rough estimate). Mention it only if two
+  options are otherwise close.
 - The explanation is for a service advisor: concrete numbers, no jargon, 3-5 sentences.
 - customerMessage: a short, friendly SMS (under 300 characters) telling the customer
   what changes for them. Use their first name. No internal jargon. Null if nothing changes."""
@@ -140,9 +145,10 @@ def _model():
     raise RuntimeError("No LLM key configured")
 
 
-def _context_for_model(ro: dict, shortages: List[dict], labour_rate: float) -> str:
+def _context_for_model(ro: dict, shortages: List[dict], labour_rate: float, priority: str = "balanced") -> str:
     payload = {
         "labourRatePerHour": labour_rate,
+        "managerPriority": priority,
         "repairOrder": {
             "roNumber": ro["roNumber"],
             "priority": ro["priority"],
@@ -173,6 +179,7 @@ def _context_for_model(ro: dict, shortages: List[dict], labour_rate: float) -> s
                         "score": o.get("score"),
                         "learnedFromHistory": o.get("learned") or [],
                         "rejectedByManagerForThisJob": bool(o.get("rejectedHere")),
+                        "co2Kg": o.get("co2Kg"),
                     }
                     for o in s["options"]
                 ],
@@ -208,12 +215,12 @@ def _usage_of(raw) -> dict:
     }
 
 
-def llm_decide_with_usage(ro: dict, shortages: List[dict], labour_rate: float = 1500):
+def llm_decide_with_usage(ro: dict, shortages: List[dict], labour_rate: float = 1500, priority: str = "balanced"):
     """Returns (decision as a plain dict, token usage). Raises on any failure."""
     model = _model().with_structured_output(LLMDecision, include_raw=True)
     out = model.invoke([
         ("system", SYSTEM_PROMPT),
-        ("human", _context_for_model(ro, shortages, labour_rate)),
+        ("human", _context_for_model(ro, shortages, labour_rate, priority)),
     ])
     raw = out.get("raw") if isinstance(out, dict) and "raw" in out else None
     parsed = out.get("parsed") if isinstance(out, dict) and "raw" in out else out
@@ -237,8 +244,8 @@ def take_last_usage() -> Optional[dict]:
     return usage
 
 
-def llm_decide(ro: dict, shortages: List[dict], labour_rate: float = 1500) -> dict:
+def llm_decide(ro: dict, shortages: List[dict], labour_rate: float = 1500, priority: str = "balanced") -> dict:
     """Returns the decision as a plain dict. Raises on any failure."""
-    decision, usage = llm_decide_with_usage(ro, shortages, labour_rate)
+    decision, usage = llm_decide_with_usage(ro, shortages, labour_rate, priority)
     _last.usage = usage
     return decision

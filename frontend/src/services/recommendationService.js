@@ -26,6 +26,11 @@ export const recommendationService = {
   // #46: what the agent has learned from deliveries and decisions
   getLearning: () => api.get('/recommendations/learning'),
 
+  // #57: what plans are optimised for; #58: simulated AI outage (demo)
+  getSettings: () => api.get('/recommendations/settings'),
+  setPriority: (priority) => api.put('/recommendations/priority', { priority }),
+  setAiOutage: (on, minutes = 10) => api.post('/recommendations/ai-outage', { on, minutes }),
+
   applyRecommendation: (id) =>
     api.put(`/apply-recommendations/${id}/apply`),
 };

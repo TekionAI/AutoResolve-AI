@@ -139,3 +139,26 @@ test("combined plan with no options is empty and unfulfilled", () => {
   assert.equal(plan.estimatedDeliveryHours, 0);
   assert.equal(plan.isFulfilled, false);
 });
+
+test("#57 the manager's priority changes the weights (same as the AI service)", () => {
+  const { PRIORITY_WEIGHTS, normalizePriority } = require("../services/sourcingService");
+  assert.deepEqual(PRIORITY_WEIGHTS, {
+    balanced: [0.5, 0.2, 0.3],
+    fastest: [0.7, 0.1, 0.2],
+    cheapest: [0.2, 0.6, 0.2],
+  });
+  assert.equal(normalizePriority("Fastest"), "fastest");
+  assert.equal(normalizePriority("greenest"), "balanced");
+
+  const slowCheap = { sourceType: "Vendor", sourceId: "cheap", availableQuantity: 5, unitPrice: 500, estimatedDeliveryHours: 10, reliabilityScore: 80 };
+  const fastDear = { sourceType: "Vendor", sourceId: "fast", availableQuantity: 5, unitPrice: 1500, estimatedDeliveryHours: 1, reliabilityScore: 80 };
+  const fastest = calculateJavaScriptScores([slowCheap, fastDear], 2, PART_UNIT_PRICE, "fastest");
+  const cheapest = calculateJavaScriptScores([slowCheap, fastDear], 2, PART_UNIT_PRICE, "cheapest");
+  assert.equal(fastest[0].sourceId, "fast");
+  assert.equal(cheapest[0].sourceId, "cheap");
+  // No priority keeps the original weights
+  assert.deepEqual(
+    calculateJavaScriptScores([slowCheap], 2, PART_UNIT_PRICE).map((o) => o.score),
+    calculateJavaScriptScores([slowCheap], 2, PART_UNIT_PRICE, "balanced").map((o) => o.score)
+  );
+});
