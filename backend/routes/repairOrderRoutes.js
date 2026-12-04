@@ -11,6 +11,7 @@ const {
 } = require("../controllers/repairOrderController");
 const { createStatusLink } = require("../controllers/customerStatusController");
 const { getTimeline } = require("../controllers/roTimelineController");
+const { checkWarranty } = require("../controllers/warrantyController");
 
 const protect = require("../middleware/authMiddleware");
 const authorize = require("../middleware/roleMiddleware");
@@ -57,6 +58,12 @@ router.get(
   protect,
   authorize("Manager", "Service Advisor", "Technician"),
   getTimeline
+// #37: warranty check (rules over the warranty policies, with clause citations)
+router.post(
+  "/:id/warranty-check",
+  protect,
+  authorize("Manager", "Service Advisor"),
+  checkWarranty
 );
 
 module.exports = router;

@@ -273,6 +273,32 @@ class AssistantTools:
             })
         return out
 
+    def warranty_check(self, ro_number: str) -> Optional[dict]:
+        """#37: warranty verdicts for one repair order (see agent/warranty.py)."""
+        from .warranty import check_repair_order
+
+        r = self.db.repairorders.find_one({
+            "dealership": self.did,
+            "roNumber": {"$regex": f"^{re.escape(ro_number.strip())}$", "$options": "i"},
+        })
+        if not r:
+            return None
+        part_ids = [p.get("part") for p in r.get("requiredParts", [])]
+        names = self._names(self.db.parts, part_ids)
+        vehicle = r.get("vehicle") or {}
+        return check_repair_order(
+            {
+                "roNumber": r.get("roNumber"),
+                "vehicle": vehicle,
+                "parts": [{"name": names.get(p.get("part")) or "Part", "quantity": p.get("requiredQuantity")}
+                          for p in r.get("requiredParts", [])],
+                "operations": [op.get("name") for op in r.get("operations", []) if op.get("name")],
+            },
+            sale_date=vehicle.get("saleDate"),
+            extended=bool(vehicle.get("extendedWarranty")),
+            today=self.now.astimezone(self.tz).date(),
+        )
+
     def schedule_today(self) -> dict:
         start, end = self._today_bounds()
         rows = list(self.db.schedules.find({

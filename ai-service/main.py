@@ -407,5 +407,99 @@ def assistant_ask(request: AskRequest):
         raise HTTPException(status_code=500, detail="Ask AutoResolve could not answer that")
 
 
+# ---------------------------------------------------------------------------
+# #37: warranty-policy RAG and warranty check. Read-only.
+# ---------------------------------------------------------------------------
+class WarrantyAskRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=500)
+
+
+class WarrantyCheckRequest(BaseModel):
+    dealershipId: str = Field(min_length=12, max_length=64)
+    repairOrderId: str = Field(min_length=3, max_length=64)
+    saleDate: Optional[str] = Field(default=None, max_length=40)
+    extendedWarranty: Optional[bool] = None
+
+
+@api.post("/warranty/ask")
+def warranty_ask(request: WarrantyAskRequest):
+    from agent import rag
+    from agent.llm import llm_provider
+
+    try:
+        return {"success": True, **rag.answer(request.question, provider=llm_provider())}
+    except Exception:
+        logger.exception("Warranty answer failed")
+        raise HTTPException(status_code=500, detail="Could not search the warranty policies")
+
+
+@api.get("/warranty/policies")
+def warranty_policies():
+    from agent import rag
+
+    index = rag.get_index()
+    return {
+        "success": True,
+        "policies": [
+            {
+                "id": doc_id,
+                "title": doc["title"],
+                "effective": str(doc.get("effective") or ""),
+                "clauses": [
+                    {"id": c.id, "title": c.title, "text": c.text}
+                    for c in index.chunks if c.doc_id == doc_id
+                ],
+            }
+            for doc_id, doc in index.docs.items()
+        ],
+    }
+
+
+@api.post("/warranty/check")
+def warranty_check(request: WarrantyCheckRequest):
+    try:
+        from agent.db import AgentNotConfigured, get_db, to_object_id
+        from agent.warranty import check_repair_order
+    except ImportError:
+        logger.exception("Warranty packages missing")
+        raise HTTPException(status_code=503, detail="Warranty check is not installed on this service")
+
+    try:
+        db = get_db()
+        did = to_object_id(request.dealershipId)
+        rid = to_object_id(request.repairOrderId)
+        query = {"_id": rid} if rid else {"roNumber": request.repairOrderId}
+        ro = db.repairorders.find_one({**query, "dealership": did})
+        if not ro:
+            raise HTTPException(status_code=404, detail="Repair order not found")
+
+        part_ids = [p.get("part") for p in ro.get("requiredParts", [])]
+        names = {p["_id"]: p.get("name") for p in db.parts.find({"_id": {"$in": part_ids}}, {"name": 1})}
+        vehicle = ro.get("vehicle") or {}
+        result = check_repair_order(
+            {
+                "roNumber": ro.get("roNumber"),
+                "vehicle": vehicle,
+                "parts": [
+                    {"name": names.get(p.get("part")) or "Part", "quantity": p.get("requiredQuantity")}
+                    for p in ro.get("requiredParts", [])
+                ],
+                "operations": [op.get("name") for op in ro.get("operations", []) if op.get("name")],
+            },
+            sale_date=request.saleDate or vehicle.get("saleDate"),
+            extended=request.extendedWarranty
+            if request.extendedWarranty is not None
+            else bool(vehicle.get("extendedWarranty")),
+        )
+        return {"success": True, **result}
+    except HTTPException:
+        raise
+    except AgentNotConfigured:
+        raise HTTPException(status_code=503, detail="Warranty check is not configured (MONGODB_URI missing)")
+    except Exception:
+        logger.exception("Warranty check failed")
+        raise HTTPException(status_code=500, detail="Could not check the warranty")
+
+
 # Register protected routes (keep this after all @api routes)
 app.include_router(api)

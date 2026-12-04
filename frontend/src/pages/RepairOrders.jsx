@@ -9,6 +9,7 @@ import api from '../services/api';
 import { toast } from 'react-toastify';
 import { Plus, X, RefreshCw, Search, Eye, Link2, Copy, ExternalLink } from 'lucide-react';
 import { customerStatusService } from '../services/customerStatusService';
+import WarrantyPanel from '../components/warranty/WarrantyPanel';
 import { useAuth } from '../context/AuthContext';
 import RoTimeline from '../components/repairOrders/RoTimeline';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
@@ -689,6 +690,12 @@ export default function RepairOrders() {
               <DetailSection title="AutoResolve timeline">
                 <RoTimeline repairOrderId={selectedRO._id} />
               </DetailSection>
+              {/* #37 */}
+              {!isTechnician && (
+                <DetailSection title="Warranty">
+                  <WarrantyPanel key={selectedRO._id} repairOrder={selectedRO} />
+                </DetailSection>
+              )}
 
               {!isTechnician && (
                 <DetailSection title="Customer Updates">
