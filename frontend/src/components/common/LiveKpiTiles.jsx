@@ -1,7 +1,9 @@
-// Task #30: live KPI tiles. Every number is measured from today's records
-// (stall events and applied plans), not an illustrative model.
+// Task #30 / #45: live result KPIs, measured from stall events and plan
+// decisions (not an illustrative model). Tekion-style: acceptance rate,
+// ₹ per RO, stall-to-resolution time and idle hours recovered, for today
+// and this week.
 import React, { useCallback, useEffect, useState } from 'react';
-import { ShieldAlert, Clock3, IndianRupee, Radio } from 'lucide-react';
+import { CheckCircle2, IndianRupee, Timer, Clock3, Radio } from 'lucide-react';
 
 import api from '../../services/api';
 import useAutoRefresh from '../../hooks/useAutoRefresh';
@@ -11,14 +13,27 @@ const formatRupees = (value) =>
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-export default function LiveKpiTiles() {
-  const [kpis, setKpis] = useState(null);
+const formatDuration = (minutes) => {
+  if (minutes === null || minutes === undefined) return '–';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = minutes / 60;
+  return hours < 48 ? `${Math.round(hours * 10) / 10} h` : `${Math.round((hours / 24) * 10) / 10} days`;
+};
+
+const PERIODS = [
+  { key: 'today', label: 'Today' },
+  { key: 'week', label: 'This week' },
+];
+
+export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
+  const [summary, setSummary] = useState(null);
+  const [period, setPeriod] = useState(defaultPeriod);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const response = await api.get('/kpis/today');
-      setKpis(response.data?.data || null);
+      const response = await api.get('/kpis/summary');
+      setSummary(response.data?.data || null);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -31,51 +46,86 @@ export default function LiveKpiTiles() {
 
   useAutoRefresh(load);
 
-  if (failed && !kpis) {
+  if (failed && !summary) {
     return null; // never block the page if the KPI call fails
   }
 
+  const k = summary?.[period];
+  const periodWord = period === 'today' ? 'today' : 'this week';
+
   const tiles = [
     {
-      title: 'Stalls caught today',
-      icon: ShieldAlert,
-      accent: 'text-amber-400',
-      border: 'border-amber-500/30',
-      value: kpis ? kpis.stallsCaught : '–',
-      detail: kpis
-        ? `${kpis.stallsResolved} resolved · ${kpis.stallsOpen} still open`
-        : 'Detected automatically by the stall watcher',
+      title: 'Plan acceptance rate',
+      icon: CheckCircle2,
+      accent: 'text-blue-400',
+      border: 'border-blue-500/30',
+      value: k?.acceptanceRate === null || k?.acceptanceRate === undefined
+        ? '–'
+        : `${Math.round(k.acceptanceRate * 100)}%`,
+      detail: k
+        ? k.plansDecided
+          ? `${k.plansAccepted} of ${plural(k.plansDecided, 'plan')} accepted ${periodWord}`
+          : `No plans approved or rejected ${periodWord} yet`
+        : 'Share of AI plans managers accept',
     },
     {
-      title: 'Idle hours recovered today',
-      icon: Clock3,
-      accent: 'text-[#00C3B4]',
-      border: 'border-[#00C3B4]/30',
-      value: kpis ? `${kpis.idleHoursRecovered} h` : '–',
-      detail: kpis
-        ? `${plural(kpis.jobsPulledForward, 'job')} pulled into time that would have waited on parts`
-        : 'From schedule plans applied today',
-    },
-    {
-      title: '₹ recovered today',
+      title: '₹ saved per RO',
       icon: IndianRupee,
       accent: 'text-emerald-400',
       border: 'border-emerald-500/30',
-      value: kpis ? formatRupees(kpis.rupeesRecovered) : '–',
-      detail: kpis
-        ? `${formatRupees(kpis.labourValue)} labour at ${formatRupees(kpis.labourRatePerHour)}/h + ${formatRupees(kpis.sourcingSavings)} saved on parts`
-        : 'Recovered labour plus sourcing savings',
+      value: k?.rupeesPerRo === null || k?.rupeesPerRo === undefined ? '–' : formatRupees(k.rupeesPerRo),
+      detail: k
+        ? k.rosHelped
+          ? `${formatRupees(k.rupeesRecovered)} across ${plural(k.rosHelped, 'repair order')} (labour at ${formatRupees(k.labourRatePerHour)}/h + parts savings)`
+          : `No plans applied ${periodWord} yet`
+        : 'Recovered labour plus sourcing savings, per RO',
+    },
+    {
+      title: 'Avg stall → resolution',
+      icon: Timer,
+      accent: 'text-amber-400',
+      border: 'border-amber-500/30',
+      value: k ? formatDuration(k.avgResolutionMinutes) : '–',
+      detail: k
+        ? `${plural(k.stallsResolvedInPeriod, 'stall')} resolved ${periodWord} · ${k.stallsCaught} caught, ${k.stallsOpen} still open`
+        : 'From stall detected to stall resolved',
+    },
+    {
+      title: 'Idle hours recovered',
+      icon: Clock3,
+      accent: 'text-[#00C3B4]',
+      border: 'border-[#00C3B4]/30',
+      value: k ? `${k.idleHoursRecovered} h` : '–',
+      detail: k
+        ? `${plural(k.jobsPulledForward, 'job')} pulled into time that would have waited on parts`
+        : 'From schedule plans applied',
     },
   ];
 
   return (
     <section>
-      <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-400">
-        <Radio size={14} className="text-emerald-400" />
-        Live today · measured, not modelled
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-400">
+          <Radio size={14} className="text-emerald-400" />
+          Results · measured, not modelled
+        </div>
+
+        <div className="flex rounded-lg border border-dark-700 bg-dark-900 p-1">
+          {PERIODS.map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => setPeriod(key)}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                period === key ? 'bg-[#00C3B4]/15 text-[#00C3B4]' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {tiles.map(({ title, icon: Icon, accent, border, value, detail }) => (
           <div
             key={title}

@@ -11,6 +11,7 @@ import { Plus, X, RefreshCw, Search, Eye, Link2, Copy, ExternalLink } from 'luci
 import { customerStatusService } from '../services/customerStatusService';
 import WarrantyPanel from '../components/warranty/WarrantyPanel';
 import { useAuth } from '../context/AuthContext';
+import RoTimeline from '../components/repairOrders/RoTimeline';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 
 const initialForm = {
@@ -685,6 +686,10 @@ export default function RepairOrders() {
                 />
               </DetailSection>
 
+              {/* #52: what the agent and the team did, with times */}
+              <DetailSection title="AutoResolve timeline">
+                <RoTimeline repairOrderId={selectedRO._id} />
+              </DetailSection>
               {/* #37 */}
               {!isTechnician && (
                 <DetailSection title="Warranty">

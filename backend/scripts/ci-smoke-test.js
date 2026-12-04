@@ -138,6 +138,13 @@ const run = async () => {
   });
 
   expect(login.status === 200 && login.body.token, "manager can log in");
+
+  // Task #50: live updates run on MongoDB change streams (needs the replica set).
+  const health = await api("/health");
+  expect(
+    health.body.realtime?.mode === "change-streams",
+    `real-time updates use change streams (${JSON.stringify(health.body.realtime)})`
+  );
   const token = login.body.token;
 
   const newRepairOrder = (suffix, quantity) => ({
@@ -997,6 +1004,68 @@ const run = async () => {
   expect(
     (await api("/kpis/today", { token: techToken })).status === 403,
     "technicians cannot read the KPI tiles"
+  );
+
+  // Task #52: RO-B's timeline tells the whole story, with people.
+  const timeline = await api(`/repair-orders/${roB._id}/timeline`, { token });
+  const steps = (timeline.body.data?.events || []).map((e) => e.title);
+  const has = (prefix) => steps.some((title) => title.startsWith(prefix));
+  expect(
+    timeline.status === 200 &&
+      has("Stall detected") &&
+      has("Sourcing plan proposed") &&
+      has("Part ordered") &&
+      has("Part received") &&
+      has("Work completed"),
+    `RO timeline shows stall -> plan -> part received -> done (${steps.join(" | ")})`
+  );
+  expect(
+    (timeline.body.data?.events || []).some((e) => e.title.startsWith("Part received") && /Receiver/.test(e.actor || "")),
+    "the timeline names who received the part"
+  );
+  expect(
+    (await api(`/repair-orders/${roB._id}/timeline`, { token: techToken })).status === 200 &&
+      (await api(`/repair-orders/${roB._id}/timeline`, { token: receiverToken })).status === 403,
+    "the assigned technician can see the timeline; other roles cannot"
+  );
+
+  // Task #54: dealer-group view across every rooftop (Managers only).
+  const group = await api("/group/overview", { token });
+  const ourRow = (group.body.data?.stores || []).find((row) => row.dealershipId === String(dealership._id));
+  expect(
+    group.status === 200 &&
+      ourRow &&
+      ourRow.caughtThisWeek >= 1 &&
+      Array.isArray(group.body.data.bestSisterPerPart) &&
+      typeof group.body.data.transfers?.total === "number",
+    `dealer-group view lists this store's stalls (${JSON.stringify(ourRow)})`
+  );
+  expect(
+    (await api("/group/overview", { token: techToken })).status === 403,
+    "only managers can open the dealer-group view"
+  );
+
+  // Task #45: Tekion-style result KPIs for today and this week.
+  const summary = await api("/kpis/summary", { token });
+  const todayKpis = summary.body.data?.today || {};
+  const weekKpis = summary.body.data?.week || {};
+  expect(
+    summary.status === 200 &&
+      todayKpis.plansAccepted >= 1 &&
+      todayKpis.acceptanceRate > 0 &&
+      todayKpis.acceptanceRate <= 1 &&
+      todayKpis.rosHelped >= 1 &&
+      todayKpis.rupeesPerRo > 0,
+    `acceptance rate and ₹ per RO are measured (${JSON.stringify(todayKpis)})`
+  );
+  expect(
+    todayKpis.stallsResolvedInPeriod >= 1 && todayKpis.avgResolutionMinutes >= 0,
+    "average stall-to-resolution time is measured"
+  );
+  expect(
+    weekKpis.plansDecided >= todayKpis.plansDecided &&
+      weekKpis.idleHoursRecovered >= todayKpis.idleHoursRecovered,
+    "this week includes everything from today"
   );
 
   // ---------------------------------------------------------------------

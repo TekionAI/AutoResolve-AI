@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { authService } from '../services/authService';
 import { toast } from 'react-toastify';
+import { disconnectRealtime } from '../services/realtime';
 
 const AuthContext = createContext(null);
 
@@ -53,6 +54,7 @@ const login = async (email, password) => {
 
 
   const logout = () => {
+    disconnectRealtime(); // #50: stop live updates for this user
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);
