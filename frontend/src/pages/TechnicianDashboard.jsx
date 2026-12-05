@@ -464,7 +464,7 @@ export default function TechnicianDashboard() {
                         <button
                           onClick={() => handleJobAction(job._id, 'complete')}
                           disabled={!!actionLoading}
-                          className="flex items-center gap-2 rounded-lg bg-success px-4 py-2 text-sm font-medium text-paper-0 transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="flex items-center gap-2 rounded-lg bg-success px-4 py-2 text-sm font-medium text-on-solid transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <CheckCheck size={16} />
                           {actionLoading === actionKey
@@ -567,7 +567,7 @@ export default function TechnicianDashboard() {
               <button
                 type="submit"
                 disabled={reporting || !missingForm.part}
-                className="rounded-lg bg-warning px-5 py-2 text-sm font-semibold text-dark-900 hover:bg-warning/90 disabled:opacity-50"
+                className="rounded-lg bg-warning px-5 py-2 text-sm font-semibold text-on-solid hover:bg-warning/90 disabled:opacity-50"
               >
                 {reporting ? 'Reporting…' : 'Report part'}
               </button>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ThemeMenu from '../components/layout/ThemeMenu';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -31,9 +32,14 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-dark-900 flex flex-col justify-center items-center p-4 relative overflow-hidden">
+    <div className="app-canvas min-h-screen flex flex-col justify-center items-center p-4 relative overflow-hidden">
+      {/* appearance menu, also before signing in */}
+      <div className="absolute right-4 top-4 z-20">
+        <ThemeMenu compact />
+      </div>
 
-      <div className="w-full max-w-md bg-dark-800 rounded-2xl border border-dark-700 p-8 relative z-10">
+
+      <div className="page-enter w-full max-w-md bg-dark-800 rounded-2xl border border-dark-700 shadow-pop p-8 relative z-10">
 
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-brand-500/10 rounded-2xl border border-brand-500/20 mb-5">

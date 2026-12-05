@@ -485,7 +485,7 @@ export default function Users() {
                     onClick={() => handleApprove(user)}
                     disabled={actingOn === user._id || user.emailVerified === false}
                     title={user.emailVerified === false ? 'Waiting for the user to verify their email' : ''}
-                    className="flex items-center gap-1 rounded-lg bg-success px-3 py-1.5 text-sm font-medium text-paper-0 hover:bg-success/90 disabled:opacity-50"
+                    className="flex items-center gap-1 rounded-lg bg-success px-3 py-1.5 text-sm font-medium text-on-solid hover:bg-success/90 disabled:opacity-50"
                   >
                     <Check size={15} />
                     Approve

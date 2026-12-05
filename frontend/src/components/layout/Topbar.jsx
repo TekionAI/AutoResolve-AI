@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
+import ThemeMenu from './ThemeMenu';
 import api from '../../services/api';
 
 export default function Topbar({ toggleSidebar }) {
@@ -73,7 +74,7 @@ export default function Topbar({ toggleSidebar }) {
   };
 
   return (
-    <header className="h-16 bg-dark-900/95 border-b border-dark-700 flex items-center justify-between px-4 lg:px-8 shrink-0 z-20 sticky top-0">
+    <header className="topbar h-16 bg-dark-900/80 backdrop-blur-md border-b border-dark-700 flex items-center justify-between px-4 lg:px-8 shrink-0 z-20 sticky top-0">
 
       <div className="flex items-center gap-3">
         <button
@@ -94,7 +95,10 @@ export default function Topbar({ toggleSidebar }) {
         </div>
       </div>
 
-      <div className="flex items-center gap-3 sm:gap-5">
+      <div className="flex items-center gap-1 sm:gap-3">
+
+        {/* Light / dark / accent */}
+        <ThemeMenu />
 
         {/* Notifications */}
         <div className="relative">
@@ -109,7 +113,7 @@ export default function Topbar({ toggleSidebar }) {
             <Bell size={20} />
 
             {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 bg-error text-paper-0 text-xs font-bold rounded-full flex items-center justify-center border-2 border-dark-900">
+              <span className="badge-pop absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 bg-error text-on-solid text-xs font-bold rounded-full flex items-center justify-center border-2 border-dark-900">
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}
@@ -117,7 +121,7 @@ export default function Topbar({ toggleSidebar }) {
 
           {/* Notification Dropdown */}
           {showNotifications && (
-            <div className="card fixed inset-x-3 top-[4.5rem] z-50 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[420px] sm:max-w-[90vw]">
+            <div className="pop-in card shadow-pop fixed inset-x-3 top-[4.5rem] z-50 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[420px] sm:max-w-[90vw]">
 
               <div className="flex items-center justify-between px-4 py-4 border-b border-dark-700">
                 <div>

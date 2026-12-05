@@ -34,7 +34,7 @@
 
 @layer components {
   /* surfaces: one card, and a tonal well for grouping inside it (never a second card) */
-  .card { @apply rounded-card border border-rule bg-paper-2; }
+  .card { @apply rounded-card border border-rule bg-paper-2 shadow-card; }
   .card-pad { @apply p-5 md:p-6; }
   .card-inset { @apply rounded-lg bg-paper/60; }
 
@@ -51,6 +51,7 @@
       transition-colors duration-micro ease-out disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary { @apply btn bg-accent font-semibold text-brand-ink hover:bg-brand-400; }
+  .btn-primary:not(:disabled):hover { box-shadow: 0 6px 18px -6px color-mix(in oklab, var(--color-accent) 60%, transparent); }
   .btn-secondary { @apply btn border border-rule-2 bg-paper-3 text-ink hover:bg-rule-2; }
   .btn-ghost { @apply btn text-ink-2 hover:bg-paper-3 hover:text-ink; }
   .input {
@@ -112,3 +113,78 @@
   /* a cell whose content is a flex row (icon + value) also sits on the right */
   table.rtable > tbody > tr > td:not(:first-child) > :is(.flex, .inline-flex) { justify-content: flex-end; }
 }
+
+
+/* =====================================================================
+ * Theme and motion (light / dark mode, accent tone, small effects).
+ * Durations come from tokens.css; base.css turns all of it off for
+ * people who ask their system for reduced motion.
+ * ===================================================================== */
+
+/* The page colour with a faint glow of the accent tone in two corners.
+   It follows the theme and the accent, so the tone feels alive without
+   decorating anything that carries meaning. */
+.app-canvas {
+  background:
+    radial-gradient(900px 420px at 100% -8%, color-mix(in oklab, var(--color-accent) var(--glow-strength), transparent), transparent 70%),
+    radial-gradient(700px 360px at -8% 108%, color-mix(in oklab, var(--color-accent) calc(var(--glow-strength) * 0.55), transparent), transparent 70%),
+    var(--color-paper);
+  transition: background-color var(--dur-long) var(--ease-out);
+}
+.topbar { background: color-mix(in oklab, var(--color-paper) 78%, transparent); }
+
+/* Switching theme: a circular reveal (ThemeContext) where the browser has
+   view transitions; elsewhere a short colour cross-fade. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+.theme-fade, .theme-fade *, .theme-fade *::before, .theme-fade *::after {
+  transition: background-color 300ms var(--ease-out), border-color 300ms var(--ease-out),
+    color 300ms var(--ease-out), fill 300ms var(--ease-out), box-shadow 300ms var(--ease-out) !important;
+}
+
+/* Sun / moon in the top bar turn into each other */
+.theme-icon { position: absolute; transition: transform 480ms var(--ease-out), opacity 260ms var(--ease-out); }
+.theme-icon[data-show="false"] { opacity: 0; transform: rotate(-90deg) scale(0.4); }
+.theme-icon[data-show="true"] { opacity: 1; transform: rotate(0) scale(1); }
+
+/* Logo mark: a soft wash of the accent */
+.brand-mark {
+  background: linear-gradient(135deg, color-mix(in oklab, var(--color-accent) 24%, transparent), color-mix(in oklab, var(--color-accent) 6%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 22%, transparent);
+}
+
+/* Each page rises in when you open it */
+@keyframes ar-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ar-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes ar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes ar-badge { 0% { transform: scale(0.4); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.page-enter { animation: ar-rise var(--dur-long) var(--ease-out) both; }
+.pop-in { animation: ar-pop var(--dur-short) var(--ease-out) both; transform-origin: top right; }
+.nav-indicator { animation: ar-grow var(--dur-short) var(--ease-out) both; }
+.badge-pop { animation: ar-badge 360ms var(--ease-out) both; }
+
+/* Summary stat cards: arrive one after another, lift a little on hover */
+.stat-grid > * {
+  animation: ar-rise 480ms var(--ease-out) both;
+  transition: transform var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out);
+}
+.stat-grid > *:nth-child(2) { animation-delay: 50ms; }
+.stat-grid > *:nth-child(3) { animation-delay: 100ms; }
+.stat-grid > *:nth-child(4) { animation-delay: 150ms; }
+.stat-grid > *:nth-child(n + 5) { animation-delay: 200ms; }
+@media (hover: hover) {
+  .stat-grid > *:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--color-accent) 35%, var(--color-rule));
+    box-shadow: var(--shadow-pop);
+  }
+}
+
+/* Cards and controls change colour smoothly (hover, focus, theme) */
+.card { transition: border-color var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out), background-color var(--dur-short) var(--ease-out); }
+.accent-swatch { box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.12); }
+
+/* Light theme details the tokens alone can't express */
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: var(--color-rule-2); }
+[data-theme="light"] .app-canvas { background-color: var(--color-paper); }

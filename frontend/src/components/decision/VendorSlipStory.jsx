@@ -149,7 +149,7 @@ export default function VendorSlipStory({ story, onClose }) {
         <div className="mt-4 flex justify-end">
           <Link
             to="/ai-decision-centre"
-            className="inline-flex items-center gap-2 rounded-md bg-brand-500 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-400"
+            className="inline-flex items-center gap-2 rounded-md bg-brand-500 px-3 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-400"
           >
             Review in AI Decision Centre
             <ArrowRight size={16} />

@@ -28,7 +28,7 @@ const FILTERS = [
 
 const STATUS_STYLE = {
   delivered: 'bg-success/15 text-success border-success/40',
-  received: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+  received: 'bg-chart-2/15 text-chart-2 border-chart-2/40',
   logged: 'bg-muted/15 text-ink-2 border-muted/40',
   failed: 'bg-error/15 text-error border-error/40',
 };

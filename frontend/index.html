@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,6 +13,23 @@
     <link rel="icon" type="image/png" href="/icons/favicon-64.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="theme-color" content="#111827" />
+    <!-- Theme before first paint, so a light choice never flashes dark (see ThemeContext.jsx) -->
+    <script>
+      (function () {
+        try {
+          var saved = JSON.parse(localStorage.getItem('ar-theme') || '{}');
+          var mode = saved.mode || 'dark';
+          var theme = mode === 'system'
+            ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+            : mode;
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
+          root.classList.toggle('dark', theme !== 'light');
+          if (saved.accent === 'blue' || saved.accent === 'violet') root.setAttribute('data-accent', saved.accent);
+          if (theme === 'light') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#F5F7FA');
+        } catch (e) {}
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />

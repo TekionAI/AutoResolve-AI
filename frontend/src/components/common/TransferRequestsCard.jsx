@@ -121,7 +121,7 @@ export default function TransferRequestsCard() {
                         type="button"
                         disabled={busy === t.id || t.freeHere < t.quantity}
                         onClick={() => answer(t.id, 'approve')}
-                        className="inline-flex items-center gap-1 rounded-md bg-success px-3 py-1.5 text-sm text-paper-0 hover:bg-success/90 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-md bg-success px-3 py-1.5 text-sm text-on-solid hover:bg-success/90 disabled:opacity-50"
                       >
                         <Check className="h-4 w-4" /> Approve
                       </button>
@@ -153,7 +153,7 @@ export default function TransferRequestsCard() {
                       type="button"
                       disabled={busy === t.id}
                       onClick={() => answer(t.id, 'decline')}
-                      className="rounded-md bg-error px-3 py-1.5 text-sm text-paper-0 hover:bg-error/90 disabled:opacity-50"
+                      className="rounded-md bg-error px-3 py-1.5 text-sm text-on-solid hover:bg-error/90 disabled:opacity-50"
                     >
                       Confirm decline
                     </button>

@@ -65,7 +65,7 @@ export default function Sidebar({ isOpen, toggle }) {
       >
         <div className="h-16 flex items-center justify-between px-5 border-b border-dark-700 shrink-0">
           <Link to="/" className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-brand-500/10 text-brand-500">
+            <div className="brand-mark flex items-center justify-center w-9 h-9 rounded-xl text-brand-500">
               <BrainCircuit size={22} />
             </div>
 
@@ -112,7 +112,7 @@ export default function Sidebar({ isOpen, toggle }) {
                   }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-brand-500" />
+                  <span className="nav-indicator absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-brand-500" />
                 )}
 
                 <Icon
