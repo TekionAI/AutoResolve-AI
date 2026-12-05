@@ -147,7 +147,7 @@ function ReceiveForm({ item, onReceived, initialReceived = null, scanned = false
         ref={submitRef}
         type="submit"
         disabled={invalid || saving}
-        className={`flex items-center justify-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-dark-900 transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`flex items-center justify-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-brand-ink transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${
           scanned ? 'ring-2 ring-ink/70 ring-offset-2 ring-offset-dark-800' : ''
         }`}
       >

@@ -751,7 +751,7 @@ const isFullyFulfilled = remainingShortage === 0;
                       <button
                         onClick={rejectRecommendation}
                         disabled={processingId === id}
-                        className="rounded-lg bg-error px-4 py-2 text-sm font-semibold text-paper-0 hover:bg-error/90 disabled:opacity-50"
+                        className="rounded-lg bg-error px-4 py-2 text-sm font-semibold text-on-solid hover:bg-error/90 disabled:opacity-50"
                       >
                         {processingId === id ? 'Rejecting…' : 'Reject plan'}
                       </button>
@@ -789,7 +789,7 @@ const isFullyFulfilled = remainingShortage === 0;
                     <button
                       onClick={() => applyRecommendation(id)}
                       disabled={processingId === id}
-                      className="flex items-center gap-2 rounded-lg bg-success px-5 py-2.5 text-sm font-semibold text-paper-0 transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex items-center gap-2 rounded-lg bg-success px-5 py-2.5 text-sm font-semibold text-on-solid transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Play size={17} />
                       {processingId === id
