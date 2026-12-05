@@ -230,7 +230,7 @@ export default function Parts() {
       </div>
 
       {/* SUMMARY CARDS */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-3">
 
         <div className="card p-5">
           <div className="flex items-center justify-between">

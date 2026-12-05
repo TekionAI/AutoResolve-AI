@@ -49,7 +49,7 @@ export default function LearningPanel({ refreshKey = 0 }) {
 
       {open && (
         <div className="overflow-x-auto border-t border-dark-700">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="rtable w-full text-left text-sm md:min-w-[720px]">
             <thead className="bg-dark-900 text-xs text-muted">
               <tr>
                 <th className="px-4 py-3">Supplier</th>

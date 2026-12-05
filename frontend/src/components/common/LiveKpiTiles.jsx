@@ -125,7 +125,7 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {tiles.map(({ title, icon: Icon, accent, border, value, detail }) => (
           <div
             key={title}

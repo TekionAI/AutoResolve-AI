@@ -202,16 +202,18 @@ export default function AskAutoResolve() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-brand-500 px-4 py-3 text-sm font-semibold text-brand-950 shadow-lg shadow-paper-0/30 transition-transform hover:scale-105"
+          className="fixed bottom-5 right-4 z-40 flex h-14 w-14 items-center justify-center gap-2 rounded-full bg-brand-500 text-sm font-semibold text-brand-950 shadow-lg shadow-paper-0/30 transition-transform hover:scale-105 sm:right-5 sm:h-auto sm:w-auto sm:px-4 sm:py-3"
           title="Ask AutoResolve (Ctrl+K)"
+          aria-label="Ask AutoResolve"
         >
-          <Sparkles size={18} />
-          Ask AutoResolve
+          <Sparkles size={20} />
+          {/* phones: just the icon, so the button doesn't cover the page */}
+          <span className="hidden sm:inline">Ask AutoResolve</span>
         </button>
       )}
 
       {open && (
-        <div className="fixed bottom-4 right-4 z-50 flex h-[min(640px,calc(100vh-2rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-dark-600 bg-dark-800 shadow-paper-0/40">
+        <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-dark-800 sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[min(640px,calc(100vh-2rem))] sm:w-[min(420px,calc(100vw-2rem))] sm:rounded-2xl sm:border sm:border-dark-600 sm:shadow-paper-0/40">
           <header className="flex items-center justify-between border-b border-dark-700 px-4 py-3">
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500/15 text-brand-500">
