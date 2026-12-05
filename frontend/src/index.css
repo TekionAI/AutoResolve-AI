@@ -65,3 +65,50 @@
 ::-webkit-scrollbar-track { background: var(--color-paper); }
 ::-webkit-scrollbar-thumb { background: var(--color-paper-3); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-rule-2); }
+
+/*
+ * Phones (below md, 768px): a <table class="rtable"> shows each row as a
+ * stacked block, one "label   value" line per cell, instead of a wide table
+ * that scrolls sideways and hides its last columns. utils/tableLabels.js
+ * copies each column's header into the cells' data-label.
+ */
+@media (max-width: 767.98px) {
+  table.rtable,
+  table.rtable > tbody,
+  table.rtable > tbody > tr,
+  table.rtable > tbody > tr > td { display: block; width: 100%; min-width: 0; }
+  table.rtable > thead { display: none; }
+  table.rtable > tbody > tr { padding: 12px 16px; border-bottom: 1px solid var(--color-rule); }
+  table.rtable > tbody > tr:last-child { border-bottom: 0; }
+  /* label floats left, the cell's own content (one line or several blocks)
+     sits right-aligned beside it, so multi-part cells don't squeeze into a row */
+  table.rtable > tbody > tr > td {
+    display: block; padding: 4px 0 !important; text-align: right !important;
+    white-space: normal !important; border: 0 !important; overflow-wrap: anywhere;
+  }
+  table.rtable > tbody > tr > td::before {
+    content: attr(data-label); float: left; max-width: 45%; margin-right: 16px;
+    text-align: left; font-size: 12px; line-height: 1.6; color: var(--color-muted);
+  }
+  table.rtable > tbody > tr > td::after { content: ""; display: table; clear: both; }
+  table.rtable > tbody > tr > td[data-label=""]::before { content: none; }
+  /* the first column names the row: full width, left, no label */
+  table.rtable > tbody > tr > td:first-child { text-align: left !important; font-weight: 600; color: var(--color-ink); padding-bottom: 6px !important; }
+  table.rtable > tbody > tr > td:first-child::before { content: none; }
+  /* a full-width message row (colSpan) stays as it is */
+  table.rtable > tbody > tr > td[colspan]::before { content: none; }
+  table.rtable > tbody > tr > td[colspan] { text-align: center !important; }
+}
+
+/* Phones: summary stat rows sit two to a line, so their cards are tighter */
+@media (max-width: 639.98px) {
+  .stat-grid { gap: 12px; }
+  .stat-grid > * { padding: 14px !important; min-width: 0; }
+  .stat-grid > * p:first-child { font-size: 12px; line-height: 1.3; }
+  .stat-grid .text-3xl { font-size: 1.5rem; line-height: 2rem; margin-top: 6px; }
+  .stat-grid .text-xs { font-size: 11px; }
+}
+@media (max-width: 767.98px) {
+  /* a cell whose content is a flex row (icon + value) also sits on the right */
+  table.rtable > tbody > tr > td:not(:first-child) > :is(.flex, .inline-flex) { justify-content: flex-end; }
+}

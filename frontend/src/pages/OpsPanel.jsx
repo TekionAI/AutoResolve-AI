@@ -244,7 +244,7 @@ export default function OpsPanel() {
               <p className="p-4 text-sm text-muted">No agent decisions in this period yet.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="rtable w-full text-sm">
                   <thead className="text-left text-xs text-muted">
                     <tr>
                       <th className="px-4 py-2">When</th>

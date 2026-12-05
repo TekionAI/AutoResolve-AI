@@ -542,7 +542,7 @@ export default function Scheduling() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((card) => {
           const Icon = card.icon;
 
@@ -625,7 +625,7 @@ export default function Scheduling() {
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="rounded-full bg-dark-900 px-3 py-1 text-xs text-ink-2">
+              <span className="whitespace-nowrap rounded-full bg-dark-900 px-3 py-1 text-xs text-ink-2">
                 {historyRecommendations.length} records
               </span>
 
@@ -670,7 +670,7 @@ export default function Scheduling() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="rtable w-full text-left text-sm">
               <thead className="bg-dark-900 text-xs text-muted">
                 <tr>
                   <th className="whitespace-nowrap px-5 py-4">Repair Order</th>

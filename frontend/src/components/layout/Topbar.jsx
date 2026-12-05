@@ -117,7 +117,7 @@ export default function Topbar({ toggleSidebar }) {
 
           {/* Notification Dropdown */}
           {showNotifications && (
-            <div className="card absolute right-0 top-12 w-[350px] sm:w-[420px] max-w-[90vw] z-50 overflow-hidden">
+            <div className="card fixed inset-x-3 top-[4.5rem] z-50 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[420px] sm:max-w-[90vw]">
 
               <div className="flex items-center justify-between px-4 py-4 border-b border-dark-700">
                 <div>
@@ -149,7 +149,7 @@ export default function Topbar({ toggleSidebar }) {
                 </div>
               </div>
 
-              <div className="max-h-[420px] overflow-y-auto">
+              <div className="max-h-[60vh] overflow-y-auto sm:max-h-[420px]">
 
                 {loadingNotifications && notifications.length === 0 ? (
                   <div className="p-6 text-center text-muted">

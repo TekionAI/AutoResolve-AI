@@ -255,7 +255,7 @@ export default function AIDecisionCentre() {
             Blocked Repair Orders
           </h2>
 
-          <span className="ml-auto rounded-md border border-error/20 bg-error/10 px-2.5 py-1 text-xs font-semibold text-error">
+          <span className="ml-auto rounded-md border border-error/20 bg-error/10 px-2.5 py-1 text-xs font-semibold text-error whitespace-nowrap">
             {repairOrders.length} Blocked
           </span>
         </div>
@@ -589,7 +589,7 @@ const isFullyFulfilled = remainingShortage === 0;
                   </div>
                 ) : (
                   <div className="overflow-x-auto rounded-lg border border-dark-700">
-                    <table className="w-full min-w-[850px] text-left text-sm">
+                    <table className="rtable w-full text-left text-sm md:min-w-[850px]">
                       <thead className="bg-dark-900 text-xs text-muted">
                         <tr>
                           <th className="px-4 py-4">Source</th>
