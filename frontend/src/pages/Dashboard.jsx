@@ -98,7 +98,6 @@ export default function Dashboard() {
       setBays(getData(bayRes));
       setSchedules(getData(scheduleRes));
     } catch (err) {
-      console.error('Dashboard API error:', err);
       setError(
         err.response?.data?.message ||
         'Unable to load dashboard data.'

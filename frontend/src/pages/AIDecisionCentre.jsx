@@ -63,7 +63,6 @@ export default function AIDecisionCentre() {
         data.filter(ro => ro.isBlocked === true)
       );
     } catch (err) {
-      console.error(err);
       setError(
         err.response?.data?.message ||
         'Unable to load blocked repair orders.'
@@ -105,8 +104,6 @@ export default function AIDecisionCentre() {
         toast.success('Sourcing recommendations generated.');
       }
     } catch (err) {
-      console.error('Recommendation generation error:', err);
-
       setError(
         err.response?.data?.message ||
         'Unable to generate recommendations.'
@@ -139,8 +136,6 @@ export default function AIDecisionCentre() {
         )
       );
     } catch (err) {
-      console.error(err);
-
       toast.error(
         err.response?.data?.message ||
         'Could not approve recommendation.'
@@ -171,7 +166,6 @@ export default function AIDecisionCentre() {
       setRejecting(null);
       setLearningKey(key => key + 1);
     } catch (err) {
-      console.error(err);
       toast.error(
         err.response?.data?.message ||
         'Could not reject recommendation.'
@@ -207,8 +201,6 @@ export default function AIDecisionCentre() {
       notifyDataChanged();
 
     } catch (err) {
-      console.error(err);
-
       toast.error(
         err.response?.data?.message ||
         'Could not apply recommendation.'

@@ -70,7 +70,6 @@ const Analytics = () => {
       setRecommendations(extractArray(recommendationRes));
       setSchedules(extractArray(scheduleRes));
     } catch (err) {
-      console.error('Analytics loading error:', err);
       setError(
         err.response?.data?.message ||
         'Unable to load analytics. Please check the backend connection.'
@@ -172,7 +171,7 @@ const Analytics = () => {
       )}
 
       {/* Task #30: live, measured KPIs for today */}
-      <LiveKpiTiles defaultPeriod="week" />
+      <LiveKpiTiles />
 
       {/* KPI CARDS */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
