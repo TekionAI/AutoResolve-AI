@@ -8,6 +8,7 @@ const VendorInventory = require("../models/VendorInventory");
 const IncomingStock = require("../models/IncomingStock");
 const Part = require("../models/Parts");
 const Dealership = require("../models/Dealership");
+const Schedule = require("../models/Schedule");
 const { readConfig: transferConfig } = require("../services/transferService");
 const {
   allocateFreeStock,
@@ -19,6 +20,10 @@ const {
 const { applyAlternatePart } = require("../services/alternatePartService");
 const { sendClientError } = require("../utils/clientError");
 const { notifyCustomerOfEtaChange } = require("../services/customerStatusService");
+const {
+  findBestSchedule,
+  claimBookingLocks,
+} = require("../services/schedulingService");
 
 const applyRecommendation = async (req, res) => {
   const session = await mongoose.startSession();
@@ -373,6 +378,162 @@ const applyRecommendation = async (req, res) => {
       recommendation.appliedAt = new Date(); // task #30 KPIs
       await recommendation.save({ session });
 
+      // Step 6 (#68): If the agent proposed a schedule alongside this
+      // sourcing plan, book both slots inside the same transaction so the
+      // Gantt reflects the change within ~1 s of the manager clicking Apply.
+      //
+      // proposedSchedule shape (from agentService.buildRecommendationData):
+      //   repairOrderToMoveForward: ObjectId | null  (pull-forward RO)
+      //   returnSlot: {
+      //     proposedStart, proposedEnd,
+      //     technician (ID), serviceBay (ID),   ← set by agent
+      //     partsEta, note
+      //   }
+      //
+      // The agent saves the return slot's technician/bay IDs but leaves
+      // proposedStart/End/technician/serviceBay at the top level null
+      // (pull-forward slot was never resolved).  We resolve it here via
+      // findBestSchedule so the transaction stays atomic.
+      const scheduleApplied = {
+        returnSlot: null,
+        pullForward: null,
+        note: null,
+      };
+
+      const ps = recommendation.proposedSchedule;
+
+      if (ps) {
+        // --- Return slot: stalled RO re-enters the bay after parts arrive ---
+        const rs = ps.returnSlot;
+        if (
+          rs?.proposedStart &&
+          rs?.proposedEnd &&
+          rs?.technician &&
+          rs?.serviceBay
+        ) {
+          // Guard: don't double-book if a Scheduled entry already exists.
+          const alreadyBooked = await Schedule.findOne({
+            repairOrder: repairOrder._id,
+            dealership: dealershipId,
+            status: "Scheduled",
+          }).session(session);
+
+          if (!alreadyBooked) {
+            await claimBookingLocks({
+              technicianId: rs.technician,
+              serviceBayId: rs.serviceBay,
+              session,
+            });
+
+            const [returnSchedule] = await Schedule.create(
+              [
+                {
+                  repairOrder: repairOrder._id,
+                  dealership: dealershipId,
+                  technician: rs.technician,
+                  serviceBay: rs.serviceBay,
+                  scheduledStart: new Date(rs.proposedStart),
+                  scheduledEnd: new Date(rs.proposedEnd),
+                  status: "Scheduled",
+                  isRescheduledByAI: true,
+                  reschedulingReason:
+                    "Parts Sourcing recommendation applied — return slot booked automatically",
+                },
+              ],
+              { session }
+            );
+
+            scheduleApplied.returnSlot = {
+              scheduleId: returnSchedule._id,
+              repairOrderId: repairOrder._id,
+              scheduledStart: returnSchedule.scheduledStart,
+              scheduledEnd: returnSchedule.scheduledEnd,
+            };
+          } else {
+            scheduleApplied.note =
+              `Return slot skipped — ${repairOrder.roNumber} already has a Scheduled entry`;
+          }
+        }
+
+        // --- Pull-forward: a ready RO fills the freed bay slot ---
+        const pullForwardRoId = ps.repairOrderToMoveForward;
+        if (pullForwardRoId) {
+          // The agent saved only the RO ID; find the best available slot now.
+          const pullForwardRo = await RepairOrder.findOne({
+            _id: pullForwardRoId,
+            dealership: dealershipId,
+            status: "Ready for Service",
+          })
+            .populate("requiredParts.part")
+            .session(session);
+
+          if (pullForwardRo) {
+            // Guard: skip if already scheduled (manager may have done it manually).
+            const pfAlreadyBooked = await Schedule.findOne({
+              repairOrder: pullForwardRoId,
+              dealership: dealershipId,
+              status: { $in: ["Scheduled", "In Progress", "Delayed"] },
+            }).session(session);
+
+            if (!pfAlreadyBooked) {
+              // Pass the return-slot booking as an extra blocked period so
+              // findBestSchedule never proposes the same technician+bay+time.
+              const extraBookings = scheduleApplied.returnSlot
+                ? [
+                    {
+                      technician: rs.technician,
+                      serviceBay: rs.serviceBay,
+                      scheduledStart: scheduleApplied.returnSlot.scheduledStart,
+                      scheduledEnd: scheduleApplied.returnSlot.scheduledEnd,
+                    },
+                  ]
+                : [];
+
+              const slot = await findBestSchedule(pullForwardRo, null, {
+                extraBookings,
+              });
+
+              if (slot) {
+                await claimBookingLocks({
+                  technicianId: slot.technician._id,
+                  serviceBayId: slot.bay._id,
+                  session,
+                });
+
+                const [pfSchedule] = await Schedule.create(
+                  [
+                    {
+                      repairOrder: pullForwardRoId,
+                      dealership: dealershipId,
+                      technician: slot.technician._id,
+                      serviceBay: slot.bay._id,
+                      scheduledStart: slot.scheduledStart,
+                      scheduledEnd: slot.scheduledEnd,
+                      status: "Scheduled",
+                      isRescheduledByAI: true,
+                      reschedulingReason:
+                        "Pulled forward while Parts Sourcing recommendation applied",
+                    },
+                  ],
+                  { session }
+                );
+
+                scheduleApplied.pullForward = {
+                  scheduleId: pfSchedule._id,
+                  repairOrderId: pullForwardRoId,
+                  scheduledStart: pfSchedule.scheduledStart,
+                  scheduledEnd: pfSchedule.scheduledEnd,
+                };
+              } else {
+                scheduleApplied.note = scheduleApplied.note
+                  ? scheduleApplied.note + "; pull-forward skipped — no free slot found"
+                  : "Pull-forward skipped — no free slot found for the ready RO";
+              }
+            }
+          }
+        }
+      }
+
       const destinationStock = await Inventory.findOne({
         dealership: dealershipId,
         part: partId,
@@ -412,6 +573,8 @@ const applyRecommendation = async (req, res) => {
         })),
         repairOrderStatus: updatedOrder.status,
         recommendationStatus: recommendation.status,
+        // #68: schedule slots booked atomically with the parts order
+        scheduleApplied,
       };
 
       responseMessage = allPartsReserved
