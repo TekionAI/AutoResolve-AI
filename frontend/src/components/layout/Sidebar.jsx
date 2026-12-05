@@ -51,29 +51,29 @@ export default function Sidebar({ isOpen, toggle }) {
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-40 lg:hidden backdrop-blur-sm"
+          className="fixed inset-0 bg-paper-0/60 z-40 lg:hidden"
           onClick={toggle}
         />
       )}
 
       <aside
         className={`fixed lg:static inset-y-0 left-0 z-50 w-64
-          bg-[#111827] border-r border-white/10 flex flex-col
+          bg-dark-900 border-r border-dark-700 flex flex-col
           transition-transform duration-300 ${
             isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
           }`}
       >
-        <div className="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
+        <div className="h-16 flex items-center justify-between px-5 border-b border-dark-700 shrink-0">
           <Link to="/" className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-[#00C3B4]/10 text-[#00C3B4]">
+            <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-brand-500/10 text-brand-500">
               <BrainCircuit size={22} />
             </div>
 
             <div className="flex flex-col">
-              <span className="text-white font-bold text-lg tracking-tight leading-tight">
-                AutoResolve<span className="text-[#00C3B4]">AI</span>
+              <span className="text-ink font-bold text-lg tracking-tight leading-tight">
+                AutoResolve<span className="text-brand-500">AI</span>
               </span>
-              <span className="text-[10px] text-slate-500 tracking-wider uppercase">
+              <span className="text-[10px] text-muted">
                 Service Intelligence
               </span>
             </div>
@@ -81,7 +81,7 @@ export default function Sidebar({ isOpen, toggle }) {
 
           <button
             onClick={toggle}
-            className="lg:hidden text-slate-400 hover:text-white transition-colors"
+            className="lg:hidden text-muted hover:text-ink transition-colors"
             aria-label="Close sidebar"
           >
             <X size={22} />
@@ -89,7 +89,7 @@ export default function Sidebar({ isOpen, toggle }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto custom-scrollbar px-3 py-5 space-y-1">
-          <div className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.16em] mb-4 ml-3">
+          <div className="text-[10px] font-bold text-muted mb-4 ml-3">
             Operations
           </div>
 
@@ -105,20 +105,20 @@ export default function Sidebar({ isOpen, toggle }) {
                   if (window.innerWidth < 1024) toggle();
                 }}
                 className={`relative flex items-center gap-3 px-3 py-2.5 rounded-lg
-                  transition-all duration-200 text-sm font-medium ${
+                  transition-colors duration-200 text-sm font-medium ${
                     active
-                      ? 'bg-[#00C3B4]/10 text-[#00C3B4] border border-[#00C3B4]/20'
-                      : 'text-slate-400 border border-transparent hover:bg-white/5 hover:text-slate-100'
+                      ? 'bg-brand-500/10 text-brand-500 border border-brand-500/20'
+                      : 'text-muted border border-transparent hover:bg-ink/5 hover:text-ink'
                   }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#00C3B4]" />
+                  <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-brand-500" />
                 )}
 
                 <Icon
                   size={18}
                   strokeWidth={active ? 2.4 : 1.8}
-                  className={active ? 'text-[#00C3B4]' : 'text-slate-500'}
+                  className={active ? 'text-brand-500' : 'text-muted'}
                 />
 
                 <span>{item.label}</span>
@@ -127,8 +127,8 @@ export default function Sidebar({ isOpen, toggle }) {
           })}
         </nav>
 
-        <div className="px-5 py-4 border-t border-white/10">
-          <p className="text-[10px] text-slate-600 uppercase tracking-wider">
+        <div className="px-5 py-4 border-t border-dark-700">
+          <p className="text-[10px] text-muted-2">
             Built for modern automotive service operations
           </p>
         </div>

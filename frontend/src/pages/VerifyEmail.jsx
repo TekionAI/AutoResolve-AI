@@ -80,21 +80,18 @@ export default function VerifyEmail() {
   };
 
   return (
-    <div className="min-h-screen bg-[#111827] flex flex-col justify-center items-center p-4 py-6 relative overflow-x-hidden">
+    <div className="min-h-screen bg-dark-900 flex flex-col justify-center items-center p-4 py-6 relative overflow-x-hidden">
 
-      <div className="absolute -top-32 -right-32 w-96 h-96 bg-[#00C3B4]/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-[#007468]/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="w-full max-w-md bg-dark-800 rounded-2xl border border-dark-700 p-8 relative z-10">
 
-      <div className="w-full max-w-md bg-[#1F2937] rounded-2xl border border-white/10 shadow-2xl p-8 relative z-10">
-
-        <div className="flex flex-col items-center border-b border-white/10 pb-5">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-[#00C3B4]/10 rounded-2xl border border-[#00C3B4]/20">
-            <BrainCircuit size={30} className="text-[#00C3B4]" />
+        <div className="flex flex-col items-center border-b border-dark-700 pb-5">
+          <div className="inline-flex items-center justify-center w-14 h-14 bg-brand-500/10 rounded-2xl border border-brand-500/20">
+            <BrainCircuit size={30} className="text-brand-500" />
           </div>
-          <h1 className="mt-4 text-2xl font-bold text-white tracking-tight">
-            AutoResolve<span className="text-[#00C3B4]">AI</span>
+          <h1 className="page-title mt-4">
+            AutoResolve<span className="text-brand-500">AI</span>
           </h1>
-          <p className="text-xs text-slate-500 uppercase tracking-[0.18em] mt-2">
+          <p className="text-xs text-muted mt-2">
             Service Intelligence
           </p>
         </div>
@@ -102,48 +99,48 @@ export default function VerifyEmail() {
         <div className="pt-7 text-center">
           {status === 'verifying' && (
             <>
-              <Loader2 size={36} className="mx-auto animate-spin text-[#00C3B4]" />
-              <p className="mt-4 text-slate-300">Verifying your email...</p>
+              <Loader2 size={36} className="mx-auto animate-spin text-brand-500" />
+              <p className="mt-4 text-ink-2">Verifying your email…</p>
             </>
           )}
 
           {status === 'success' && (
             <>
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#00C3B4]/15">
-                <CheckCircle2 size={30} className="text-[#00C3B4]" />
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-500/15">
+                <CheckCircle2 size={30} className="text-brand-500" />
               </div>
-              <h2 className="mt-5 text-xl font-semibold text-white">
+              <h2 className="section-title mt-5">
                 Email verified
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-400">
+              <p className="mt-3 text-sm leading-relaxed text-muted">
                 {message}
               </p>
-              <p className="mt-4 text-xs text-slate-500">
-                Taking you to Sign In in {secondsLeft} second{secondsLeft === 1 ? '' : 's'}...
+              <p className="mt-4 text-xs text-muted">
+                Taking you to Sign In in {secondsLeft} second{secondsLeft === 1 ? '' : 's'}…
               </p>
             </>
           )}
 
           {status === 'error' && (
             <>
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-500/15">
-                <XCircle size={30} className="text-red-400" />
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-error/15">
+                <XCircle size={30} className="text-error" />
               </div>
-              <h2 className="mt-5 text-xl font-semibold text-white">
+              <h2 className="section-title mt-5">
                 Link not valid
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-400">
+              <p className="mt-3 text-sm leading-relaxed text-muted">
                 {message}
               </p>
 
               <form onSubmit={handleResend} className="mt-6 space-y-3 text-left">
-                <label className="block text-sm font-medium text-slate-300">
+                <label className="block text-sm font-medium text-ink-2">
                   Send me a new link
                 </label>
                 <div className="relative">
                   <Mail
                     size={18}
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                   />
                   <input
                     type="email"
@@ -151,18 +148,18 @@ export default function VerifyEmail() {
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     placeholder="Enter your work email"
-                    className="w-full bg-[#111827] border border-white/10 text-white placeholder-slate-600 rounded-xl py-3 pl-11 pr-4 focus:ring-2 focus:ring-[#00C3B4]/40 focus:border-[#00C3B4] outline-none transition-all"
+                    className="rounded-lg border border-rule-2 bg-paper w-full text-ink placeholder-muted-2 py-3 pl-11 pr-4 focus:ring-2 focus:ring-brand-500/40 focus:border-brand-500 outline-none transition-colors"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={resending}
-                  className="w-full rounded-xl border border-[#00C3B4]/40 py-2.5 text-sm font-semibold text-[#00C3B4] hover:bg-[#00C3B4]/10 disabled:opacity-50"
+                  className="w-full rounded-xl border border-brand-500/40 py-2.5 text-sm font-semibold text-brand-500 hover:bg-brand-500/10 disabled:opacity-50"
                 >
-                  {resending ? 'Sending...' : 'Resend link'}
+                  {resending ? 'Sending…' : 'Resend link'}
                 </button>
                 {resendMessage && (
-                  <p className="text-center text-xs text-slate-400">{resendMessage}</p>
+                  <p className="text-center text-xs text-muted">{resendMessage}</p>
                 )}
               </form>
             </>
@@ -171,7 +168,7 @@ export default function VerifyEmail() {
           {status !== 'verifying' && (
             <Link
               to="/login"
-              className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-[#00A99D] hover:bg-[#00C3B4] py-3 font-bold text-[#071A19] shadow-lg shadow-[#00C3B4]/10 transition-all duration-200"
+              className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 hover:bg-brand-500 py-3 font-bold text-brand-ink shadow-lg shadow-brand-500/10 transition-colors duration-200"
             >
               Go to Sign In
               <ArrowRight size={18} />
@@ -180,7 +177,7 @@ export default function VerifyEmail() {
         </div>
       </div>
 
-      <p className="text-xs text-slate-600 mt-6 relative z-10">
+      <p className="text-xs text-muted-2 mt-6 relative z-10">
         AutoResolveAI · Service Management Platform
       </p>
     </div>

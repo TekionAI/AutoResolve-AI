@@ -16,6 +16,7 @@ import {
   Pencil,
   AlertTriangle
 } from 'lucide-react';
+import PasswordInput from '../components/common/PasswordInput';
 import { toast } from 'react-toastify';
 import SkillsInput from '../components/common/SkillsInput';
 
@@ -253,10 +254,10 @@ export default function Users() {
       accessor: 'name',
       render: user => (
         <div className="min-w-[170px]">
-          <p className="font-semibold text-white">
+          <p className="font-semibold text-ink">
             {user.name}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             {user.email}
           </p>
         </div>
@@ -266,7 +267,7 @@ export default function Users() {
       header: 'Role',
       accessor: 'role',
       render: user => (
-        <span className="rounded-md bg-dark-700 px-3 py-1 text-xs font-medium text-blue-300">
+        <span className="rounded-md bg-dark-700 px-3 py-1 text-xs font-medium text-brand-300">
           {user.role}
         </span>
       )
@@ -276,7 +277,7 @@ export default function Users() {
       accessor: 'skills',
       render: user => {
         if (user.role !== 'Technician') {
-          return <span className="text-sm text-slate-600">—</span>;
+          return <span className="text-sm text-muted">Not a technician</span>;
         }
 
         const skills = user.technician?.skills || [];
@@ -284,15 +285,15 @@ export default function Users() {
         return (
           <div className="flex min-w-[200px] max-w-[320px] flex-wrap items-center gap-1.5">
             {skills.length === 0 ? (
-              <span className="flex items-center gap-1 text-xs font-medium text-red-400">
+              <span className="flex items-center gap-1 text-xs font-medium text-error">
                 <AlertTriangle size={13} />
-                No skills – cannot be scheduled
+                No skills, so cannot be scheduled
               </span>
             ) : (
               skills.map(skill => (
                 <span
                   key={skill}
-                  className="rounded-md bg-blue-500/10 px-2 py-0.5 text-xs text-blue-300"
+                  className="rounded-md bg-brand-500/10 px-2 py-0.5 text-xs text-brand-300"
                 >
                   {skill}
                 </span>
@@ -301,7 +302,7 @@ export default function Users() {
             {user.technician?._id && (
               <button
                 onClick={() => openSkillsEditor(user)}
-                className="flex items-center gap-1 rounded-md border border-dark-600 px-2 py-0.5 text-xs text-slate-300 hover:border-blue-500/50 hover:text-blue-300"
+                className="flex items-center gap-1 rounded-md border border-dark-600 px-2 py-0.5 text-xs text-ink-2 hover:border-brand-500/50 hover:text-brand-300"
               >
                 <Pencil size={11} />
                 Edit
@@ -315,8 +316,8 @@ export default function Users() {
       header: 'Dealership',
       accessor: 'dealership',
       render: user => (
-        <div className="flex items-center gap-2 text-sm text-slate-300">
-          <Building2 size={15} className="text-slate-400" />
+        <div className="flex items-center gap-2 text-sm text-ink-2">
+          <Building2 size={15} className="text-muted" />
           {typeof user.dealership === 'object'
             ? user.dealership?.name || '-'
             : dealerships.find(
@@ -338,7 +339,7 @@ export default function Users() {
       header: 'Created',
       accessor: 'createdAt',
       render: user => (
-        <span className="text-sm text-slate-400">
+        <span className="text-sm text-muted">
           {user.createdAt
             ? new Date(user.createdAt).toLocaleDateString('en-IN')
             : '-'}
@@ -355,10 +356,10 @@ export default function Users() {
       {/* HEADER */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="page-title">
             User Management
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             Manage platform users, roles and dealership assignments
           </p>
         </div>
@@ -367,7 +368,7 @@ export default function Users() {
           <button
             onClick={() => loadData(true)}
             disabled={refreshing}
-            className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-white hover:bg-dark-700"
+            className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-ink hover:bg-dark-700"
           >
             <RefreshCw
               size={16}
@@ -378,7 +379,7 @@ export default function Users() {
 
           <button
             onClick={() => setShowForm(true)}
-            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
+            className="flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-brand-ink hover:bg-brand-400"
           >
             <UserPlus size={17} />
             Add User
@@ -389,42 +390,42 @@ export default function Users() {
       {/* SUMMARY */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Total Users</p>
-            <UsersIcon size={22} className="text-blue-400" />
+            <p className="text-sm text-muted">Total Users</p>
+            <UsersIcon size={22} className="text-brand-400" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {users.length}
           </p>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Managers</p>
-            <ShieldCheck size={22} className="text-purple-400" />
+            <p className="text-sm text-muted">Managers</p>
+            <ShieldCheck size={22} className="text-brand-400" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {managers}
           </p>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Service Advisors</p>
-            <UsersIcon size={22} className="text-emerald-400" />
+            <p className="text-sm text-muted">Service Advisors</p>
+            <UsersIcon size={22} className="text-success" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {advisors}
           </p>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Technicians</p>
-            <UsersIcon size={22} className="text-amber-400" />
+            <p className="text-sm text-muted">Technicians</p>
+            <UsersIcon size={22} className="text-warning" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {technicians}
           </p>
         </div>
@@ -433,13 +434,13 @@ export default function Users() {
 
       {/* PENDING APPROVALS (#11) */}
       {pendingUsers.length > 0 && (
-        <div className="rounded-xl border border-amber-500/40 bg-dark-800 p-4">
+        <div className="rounded-xl border border-warning/40 bg-dark-800 p-4">
           <div className="mb-3 flex items-center gap-2">
-            <Clock size={18} className="text-amber-400" />
-            <h2 className="font-semibold text-white">
+            <Clock size={18} className="text-warning" />
+            <h2 className="section-title">
               Waiting for approval
             </h2>
-            <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-300">
+            <span className="rounded-md bg-warning/20 px-2 py-0.5 text-xs font-medium text-warning">
               {pendingUsers.length}
             </span>
           </div>
@@ -452,21 +453,21 @@ export default function Users() {
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-white">{user.name}</p>
+                    <p className="font-medium text-ink">{user.name}</p>
                     {user.emailVerified === false ? (
-                      <span className="rounded-md bg-slate-500/20 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+                      <span className="rounded-md bg-muted/20 px-2 py-0.5 text-[11px] font-medium text-ink-2">
                         Email not verified
                       </span>
                     ) : (
-                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                      <span className="rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">
                         Email verified
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-400">
-                    {user.email} · {user.role}
+                  <p className="text-xs text-muted">
+                    {user.email}, {user.role}
                     {user.createdAt
-                      ? ` · signed up ${new Date(user.createdAt).toLocaleDateString('en-IN')}`
+                      ? `, signed up ${new Date(user.createdAt).toLocaleDateString('en-IN')}`
                       : ''}
                   </p>
                 </div>
@@ -475,7 +476,7 @@ export default function Users() {
                   <button
                     onClick={() => handleReject(user)}
                     disabled={actingOn === user._id}
-                    className="flex items-center gap-1 rounded-lg border border-dark-600 px-3 py-1.5 text-sm text-slate-300 hover:bg-dark-700 disabled:opacity-50"
+                    className="flex items-center gap-1 rounded-lg border border-dark-600 px-3 py-1.5 text-sm text-ink-2 hover:bg-dark-700 disabled:opacity-50"
                   >
                     <X size={15} />
                     Reject
@@ -484,7 +485,7 @@ export default function Users() {
                     onClick={() => handleApprove(user)}
                     disabled={actingOn === user._id || user.emailVerified === false}
                     title={user.emailVerified === false ? 'Waiting for the user to verify their email' : ''}
-                    className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                    className="flex items-center gap-1 rounded-lg bg-success px-3 py-1.5 text-sm font-medium text-paper-0 hover:bg-success/90 disabled:opacity-50"
                   >
                     <Check size={15} />
                     Approve
@@ -501,20 +502,20 @@ export default function Users() {
         <div className="relative min-w-[220px] flex-1">
           <Search
             size={17}
-            className="absolute left-3 top-3 text-slate-400"
+            className="absolute left-3 top-3 text-muted"
           />
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search name, email or dealership..."
-            className="w-full rounded-lg border border-dark-700 bg-dark-800 py-2.5 pl-10 pr-4 text-sm text-white outline-none focus:border-blue-500"
+            placeholder="Search name, email or dealership…"
+            className="card w-full py-2.5 pl-10 pr-4 text-sm text-ink outline-none focus:border-brand-500"
           />
         </div>
 
         <select
           value={roleFilter}
           onChange={e => setRoleFilter(e.target.value)}
-          className="rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-white outline-none"
+          className="rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-ink outline-none"
         >
           <option value="All">All Roles</option>
           <option value="Manager">Manager</option>
@@ -525,12 +526,12 @@ export default function Users() {
       </div>
 
       {/* USERS TABLE */}
-      <div className="rounded-xl border border-dark-700 bg-dark-800 p-4">
+      <div className="card p-4">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-semibold text-white">
+          <h2 className="section-title">
             Registered Users
           </h2>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-muted">
             {filteredUsers.length} users
           </span>
         </div>
@@ -545,22 +546,22 @@ export default function Users() {
 
       {/* CREATE USER MODAL */}
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4">
-          <div className="my-auto w-full max-w-xl rounded-xl border border-dark-700 bg-dark-800 p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-paper-0/70 p-4">
+          <div className="card my-auto w-full max-w-xl p-6">
 
             <div className="mb-6 flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-white">
+                <h2 className="section-title">
                   Create New User
                 </h2>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-muted">
                   Add a user to the service operations platform
                 </p>
               </div>
 
               <button
                 onClick={() => setShowForm(false)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-dark-700 hover:text-white"
+                className="rounded-lg p-2 text-muted hover:bg-dark-700 hover:text-ink"
               >
                 <X size={20} />
               </button>
@@ -569,7 +570,7 @@ export default function Users() {
             <form onSubmit={handleCreate} className="space-y-4">
 
               <div>
-                <label className="mb-1 block text-sm text-slate-300">
+                <label className="mb-1 block text-sm text-ink-2">
                   Full Name
                 </label>
                 <input
@@ -578,12 +579,12 @@ export default function Users() {
                   onChange={handleChange}
                   placeholder="Enter full name"
                   required
-                  className="w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-white outline-none focus:border-blue-500"
+                  className="rounded-lg border border-rule-2 bg-paper w-full px-3 py-2.5 text-ink outline-none focus:border-brand-500"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-sm text-slate-300">
+                <label className="mb-1 block text-sm text-ink-2">
                   Email Address
                 </label>
                 <input
@@ -593,35 +594,34 @@ export default function Users() {
                   onChange={handleChange}
                   placeholder="user@example.com"
                   required
-                  className="w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-white outline-none focus:border-blue-500"
+                  className="rounded-lg border border-rule-2 bg-paper w-full px-3 py-2.5 text-ink outline-none focus:border-brand-500"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-sm text-slate-300">
+                <label className="mb-1 block text-sm text-ink-2">
                   Temporary Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   name="password"
                   value={form.password}
                   onChange={handleChange}
                   placeholder="Minimum 6 characters"
                   minLength={6}
                   required
-                  className="w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-white outline-none focus:border-blue-500"
+                  className="rounded-lg border border-rule-2 bg-paper w-full px-3 py-2.5 text-ink outline-none focus:border-brand-500"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-sm text-slate-300">
+                <label className="mb-1 block text-sm text-ink-2">
                   User Role
                 </label>
                 <select
                   name="role"
                   value={form.role}
                   onChange={handleChange}
-                  className="w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-white outline-none focus:border-blue-500"
+                  className="rounded-lg border border-rule-2 bg-paper w-full px-3 py-2.5 text-ink outline-none focus:border-brand-500"
                 >
                   <option value="Service Advisor">Service Advisor</option>
                   <option value="Technician">Technician</option>
@@ -631,7 +631,7 @@ export default function Users() {
               </div>
 
               <div>
-                <label className="mb-1 block text-sm text-slate-300">
+                <label className="mb-1 block text-sm text-ink-2">
                   Dealership
                 </label>
                 <select
@@ -639,7 +639,7 @@ export default function Users() {
                   value={form.dealership}
                   onChange={handleChange}
                   required
-                  className="w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-white outline-none focus:border-blue-500"
+                  className="rounded-lg border border-rule-2 bg-paper w-full px-3 py-2.5 text-ink outline-none focus:border-brand-500"
                 >
                   <option value="">Select Dealership</option>
                   {dealerships.map(dealership => (
@@ -655,7 +655,7 @@ export default function Users() {
 
               {form.role === 'Technician' && (
                 <div>
-                  <label className="mb-1 block text-sm text-slate-300">
+                  <label className="mb-1 block text-sm text-ink-2">
                     Skills
                   </label>
                   <SkillsInput
@@ -665,7 +665,7 @@ export default function Users() {
                     }
                     suggestions={skillOptions}
                   />
-                  <p className={`mt-1.5 text-xs ${form.skills.length ? 'text-slate-500' : 'text-amber-400'}`}>
+                  <p className={`mt-1.5 text-xs ${form.skills.length ? 'text-muted' : 'text-warning'}`}>
                     {form.skills.length
                       ? 'Jobs are matched on these names (operation names and part categories).'
                       : 'Without skills this technician cannot be scheduled. You can add them later.'}
@@ -677,7 +677,7 @@ export default function Users() {
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
-                  className="rounded-lg border border-dark-600 px-4 py-2 text-sm text-slate-300 hover:bg-dark-700"
+                  className="rounded-lg border border-dark-600 px-4 py-2 text-sm text-ink-2 hover:bg-dark-700"
                 >
                   Cancel
                 </button>
@@ -685,9 +685,9 @@ export default function Users() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                  className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-400 disabled:opacity-50"
                 >
-                  {saving ? 'Creating...' : 'Create User'}
+                  {saving ? 'Creating…' : 'Create User'}
                 </button>
               </div>
 
@@ -698,14 +698,14 @@ export default function Users() {
 
       {/* EDIT TECHNICIAN SKILLS MODAL */}
       {editingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4">
-          <div className="my-auto w-full max-w-xl rounded-xl border border-dark-700 bg-dark-800 p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-paper-0/70 p-4">
+          <div className="card my-auto w-full max-w-xl p-6">
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-white">
+                <h2 className="section-title">
                   Technician Skills
                 </h2>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-muted">
                   {editingUser.name}
                   {editingUser.technician?.employeeId
                     ? ` · ${editingUser.technician.employeeId}`
@@ -714,7 +714,7 @@ export default function Users() {
               </div>
               <button
                 onClick={() => setEditingUser(null)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-dark-700 hover:text-white"
+                className="rounded-lg p-2 text-muted hover:bg-dark-700 hover:text-ink"
               >
                 <X size={20} />
               </button>
@@ -725,7 +725,7 @@ export default function Users() {
               onChange={setEditSkills}
               suggestions={skillOptions}
             />
-            <p className={`mt-2 text-xs ${editSkills.length ? 'text-slate-500' : 'text-amber-400'}`}>
+            <p className={`mt-2 text-xs ${editSkills.length ? 'text-muted' : 'text-warning'}`}>
               {editSkills.length
                 ? 'The scheduler assigns jobs whose operation or part category matches one of these.'
                 : 'With no skills this technician will never be scheduled.'}
@@ -735,7 +735,7 @@ export default function Users() {
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="rounded-lg border border-dark-600 px-4 py-2 text-sm text-slate-300 hover:bg-dark-700"
+                className="rounded-lg border border-dark-600 px-4 py-2 text-sm text-ink-2 hover:bg-dark-700"
               >
                 Cancel
               </button>
@@ -743,9 +743,9 @@ export default function Users() {
                 type="button"
                 onClick={saveSkills}
                 disabled={savingSkills}
-                className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-400 disabled:opacity-50"
               >
-                {savingSkills ? 'Saving...' : 'Save Skills'}
+                {savingSkills ? 'Saving…' : 'Save Skills'}
               </button>
             </div>
           </div>

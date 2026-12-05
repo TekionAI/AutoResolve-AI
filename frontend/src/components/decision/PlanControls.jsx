@@ -74,10 +74,10 @@ export default function PlanControls({ onChange }) {
   const current = OPTIONS.find((o) => o.value === settings.priority) || OPTIONS[0];
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-dark-700 bg-dark-800 p-5 lg:flex-row lg:items-center lg:justify-between">
+    <section className="card flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-        <span className="flex items-center gap-2 text-sm font-semibold text-white">
-          <Gauge size={17} className="text-[#00C3B4]" />
+        <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <Gauge size={17} className="text-brand-500" />
           Plan for
         </span>
         <div className="inline-flex rounded-lg border border-dark-600 bg-dark-900 p-1">
@@ -92,8 +92,8 @@ export default function PlanControls({ onChange }) {
                 onClick={() => changePriority(value)}
                 className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
                   active
-                    ? 'bg-[#00C3B4] text-[#0b1f1d]'
-                    : 'text-slate-300 hover:bg-dark-700 disabled:hover:bg-transparent'
+                    ? 'bg-brand-500 text-brand-950'
+                    : 'text-ink-2 hover:bg-dark-700 disabled:hover:bg-transparent'
                 } disabled:cursor-not-allowed`}
               >
                 <Icon size={14} />
@@ -102,7 +102,7 @@ export default function PlanControls({ onChange }) {
             );
           })}
         </div>
-        <span className="text-xs text-slate-400">
+        <span className="text-xs text-muted">
           {current.hint}
           {!settings.canChangePriority && ' · set by a manager'}
         </span>
@@ -111,10 +111,10 @@ export default function PlanControls({ onChange }) {
       <div className="flex flex-wrap items-center gap-3">
         <span
           className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-            outage ? 'bg-red-500/10 text-red-400' : 'bg-emerald-500/10 text-emerald-400'
+            outage ? 'bg-error/10 text-error' : 'bg-success/10 text-success'
           }`}
         >
-          <span className={`h-2 w-2 rounded-full ${outage ? 'bg-red-400' : 'bg-emerald-400'}`} />
+          <span className={`h-2 w-2 rounded-full ${outage ? 'bg-error' : 'bg-success'}`} />
           {outage ? `AI service down (demo) until ${timeOf(settings.outage.until)}` : 'AI service online'}
         </span>
         {settings.canSimulateOutage && (
@@ -124,8 +124,8 @@ export default function PlanControls({ onChange }) {
             disabled={saving}
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
               outage
-                ? 'border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10'
-                : 'border-red-500/40 text-red-400 hover:bg-red-500/10'
+                ? 'border-success/40 text-success hover:bg-success/10'
+                : 'border-error/40 text-error hover:bg-error/10'
             }`}
             title="For the demo: makes every call to the AI service fail for 10 minutes, so you can show the backup formula taking over"
           >

@@ -28,7 +28,7 @@ import StatCard from '../components/common/StatCard';
 import Loading from '../components/common/Loading';
 import LiveKpiTiles from '../components/common/LiveKpiTiles';
 
-const COLORS = ['#38bdf8', '#a78bfa', '#f59e0b', '#34d399', '#f87171'];
+const COLORS = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-chart-3)', 'var(--color-chart-4)', 'var(--color-chart-5)'];
 
 const extractArray = (response) => {
   const data = response?.data;
@@ -144,12 +144,12 @@ const Analytics = () => {
   if (loading) return <Loading />;
 
   return (
-    <div className="space-y-6 p-6 text-white">
+    <div className="space-y-6 text-ink">
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Analytics Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <h1 className="page-title">Analytics Dashboard</h1>
+          <p className="page-subtitle">
             Live operational insights from AutoResolve AI
           </p>
         </div>
@@ -165,7 +165,7 @@ const Analytics = () => {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+        <div className="rounded-lg border border-error/30 bg-error/10 p-4 text-sm text-error">
           {error}
         </div>
       )}
@@ -178,32 +178,32 @@ const Analytics = () => {
         <StatCard
           title="Total Repair Orders"
           value={repairOrders.length}
-          colorClass="border-blue-500/30"
+          colorClass="border-brand-500/30"
         />
         <StatCard
           title="Active Repair Orders"
           value={activeOrders.length}
-          colorClass="border-purple-500/30"
+          colorClass="border-brand-500/30"
         />
         <StatCard
           title="Blocked Repair Orders"
           value={blockedOrders.length}
-          colorClass="border-red-500/30"
+          colorClass="border-error/30"
         />
         <StatCard
           title="Ready for Service"
           value={readyOrders.length}
-          colorClass="border-green-500/30"
+          colorClass="border-success/30"
         />
       </div>
 
       {/* REPAIR ORDER ANALYTICS */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="mb-5 flex items-center gap-2">
-            <ClipboardList className="text-blue-400" size={20} />
-            <h2 className="font-semibold">Repair Order Status</h2>
+            <ClipboardList className="text-brand-400" size={20} />
+            <h2 className="section-title">Repair Order Status</h2>
           </div>
 
           {statusData.length > 0 ? (
@@ -230,34 +230,34 @@ const Analytics = () => {
               </PieChart>
             </ResponsiveContainer>
           ) : (
-            <p className="py-16 text-center text-slate-400">
+            <p className="py-16 text-center text-muted">
               No repair order data available
             </p>
           )}
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="mb-5 flex items-center gap-2">
-            <AlertTriangle className="text-yellow-400" size={20} />
-            <h2 className="font-semibold">Priority Distribution</h2>
+            <AlertTriangle className="text-warning" size={20} />
+            <h2 className="section-title">Priority Distribution</h2>
           </div>
 
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={priorityData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-              <XAxis dataKey="name" stroke="#94a3b8" />
-              <YAxis allowDecimals={false} stroke="#94a3b8" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-rule)" />
+              <XAxis dataKey="name" stroke="var(--color-muted)" />
+              <YAxis allowDecimals={false} stroke="var(--color-muted)" />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#1e293b',
-                  border: '1px solid #334155',
+                  backgroundColor: 'var(--color-paper-2)',
+                  border: '1px solid var(--color-rule)',
                   borderRadius: '8px'
                 }}
               />
               <Bar
                 dataKey="value"
                 name="Repair Orders"
-                fill="#38bdf8"
+                fill="var(--color-chart-1)"
                 radius={[6, 6, 0, 0]}
               />
             </BarChart>
@@ -268,49 +268,49 @@ const Analytics = () => {
       {/* INVENTORY AND RECOMMENDATIONS */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="mb-5 flex items-center gap-2">
-            <Package className="text-green-400" size={20} />
-            <h2 className="font-semibold">Inventory Overview</h2>
+            <Package className="text-success" size={20} />
+            <h2 className="section-title">Inventory Overview</h2>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="rounded-lg bg-dark-900 p-4">
-              <p className="text-sm text-slate-400">Inventory Records</p>
+              <p className="text-sm text-muted">Inventory Records</p>
               <p className="mt-2 text-2xl font-bold">{inventory.length}</p>
             </div>
 
             <div className="rounded-lg bg-dark-900 p-4">
-              <p className="text-sm text-slate-400">Total Stock Units</p>
+              <p className="text-sm text-muted">Total Stock Units</p>
               <p className="mt-2 text-2xl font-bold">{totalStock}</p>
             </div>
 
             <div className="col-span-2 rounded-lg bg-dark-900 p-4">
-              <p className="text-sm text-slate-400">Low Stock Records (5 units or less)</p>
-              <p className="mt-2 text-2xl font-bold text-yellow-400">
+              <p className="text-sm text-muted">Low Stock Records (5 units or less)</p>
+              <p className="mt-2 text-2xl font-bold text-warning">
                 {lowStockItems.length}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="mb-5 flex items-center gap-2">
-            <BrainCircuit className="text-purple-400" size={20} />
-            <h2 className="font-semibold">AI Recommendation Analysis</h2>
+            <BrainCircuit className="text-brand-400" size={20} />
+            <h2 className="section-title">AI Recommendation Analysis</h2>
           </div>
 
           <div className="mb-4 grid grid-cols-2 gap-4">
             <div className="rounded-lg bg-dark-900 p-4">
-              <p className="text-sm text-slate-400">Total Recommendations</p>
+              <p className="text-sm text-muted">Total Recommendations</p>
               <p className="mt-2 text-2xl font-bold">
                 {recommendations.length}
               </p>
             </div>
 
             <div className="rounded-lg bg-dark-900 p-4">
-              <p className="text-sm text-slate-400">Applied Recommendations</p>
-              <p className="mt-2 text-2xl font-bold text-green-400">
+              <p className="text-sm text-muted">Applied Recommendations</p>
+              <p className="mt-2 text-2xl font-bold text-success">
                 {recommendationCounts.Applied || 0}
               </p>
             </div>
@@ -319,20 +319,20 @@ const Analytics = () => {
           {recommendationData.length > 0 ? (
             <ResponsiveContainer width="100%" height={180}>
               <BarChart data={recommendationData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                <XAxis dataKey="name" stroke="#94a3b8" />
-                <YAxis allowDecimals={false} stroke="#94a3b8" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-rule)" />
+                <XAxis dataKey="name" stroke="var(--color-muted)" />
+                <YAxis allowDecimals={false} stroke="var(--color-muted)" />
                 <Tooltip />
                 <Bar
                   dataKey="value"
                   name="Recommendations"
-                  fill="#a78bfa"
+                  fill="var(--color-chart-2)"
                   radius={[6, 6, 0, 0]}
                 />
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <p className="py-8 text-center text-slate-400">
+            <p className="py-8 text-center text-muted">
               No recommendation data available
             </p>
           )}
@@ -340,35 +340,35 @@ const Analytics = () => {
       </div>
 
       {/* SCHEDULING SUMMARY */}
-      <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+      <div className="card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <CalendarClock className="text-cyan-400" size={20} />
-          <h2 className="font-semibold">Workshop Scheduling Overview</h2>
+          <CalendarClock className="text-brand-400" size={20} />
+          <h2 className="section-title">Workshop Scheduling Overview</h2>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-lg bg-dark-900 p-4">
-            <p className="text-sm text-slate-400">Total Schedule Records</p>
+            <p className="text-sm text-muted">Total Schedule Records</p>
             <p className="mt-2 text-2xl font-bold">{schedules.length}</p>
           </div>
 
           <div className="rounded-lg bg-dark-900 p-4">
-            <p className="text-sm text-slate-400">Active Scheduled Jobs</p>
-            <p className="mt-2 text-2xl font-bold text-cyan-400">
+            <p className="text-sm text-muted">Active Scheduled Jobs</p>
+            <p className="mt-2 text-2xl font-bold text-brand-400">
               {scheduleCount}
             </p>
           </div>
 
           <div className="rounded-lg bg-dark-900 p-4">
-            <p className="text-sm text-slate-400">Blocked Repair Orders</p>
-            <p className="mt-2 text-2xl font-bold text-red-400">
+            <p className="text-sm text-muted">Blocked Repair Orders</p>
+            <p className="mt-2 text-2xl font-bold text-error">
               {blockedOrders.length}
             </p>
           </div>
         </div>
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted">
         Analytics are calculated from currently available backend records.
         Low stock is defined here as 5 units or fewer.
       </p>

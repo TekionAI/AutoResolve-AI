@@ -137,13 +137,13 @@ export default function Vendors() {
       accessor: 'name',
       render: vendor => (
         <div className="min-w-[190px]">
-          <p className="font-semibold text-white">
+          <p className="font-semibold text-ink">
             {vendor.name}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             Code: {vendor.vendorCode || '-'}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             Contact: {vendor.contactPerson || '-'}
           </p>
         </div>
@@ -154,11 +154,11 @@ export default function Vendors() {
       accessor: 'contactNumber',
       render: vendor => (
         <div className="min-w-[170px] space-y-1 text-sm">
-          <p className="flex items-center gap-2 text-slate-300">
-            <Phone size={14} className="text-slate-400" />
+          <p className="flex items-center gap-2 text-ink-2">
+            <Phone size={14} className="text-muted" />
             {vendor.contactNumber || '-'}
           </p>
-          <p className="flex items-center gap-2 text-slate-400">
+          <p className="flex items-center gap-2 text-muted">
             <Mail size={14} />
             {vendor.email || '-'}
           </p>
@@ -170,15 +170,15 @@ export default function Vendors() {
       accessor: 'address',
       render: vendor => (
         <div className="min-w-[130px]">
-          <p className="flex items-center gap-2 text-slate-300">
-            <MapPin size={14} className="text-blue-400" />
+          <p className="flex items-center gap-2 text-ink-2">
+            <MapPin size={14} className="text-brand-400" />
             {vendor.address?.city || '-'}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             {vendor.address?.state || ''}
           </p>
           {vendor.address?.fullAddress && (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-muted">
               {vendor.address.fullAddress}
             </p>
           )}
@@ -193,10 +193,10 @@ export default function Vendors() {
 
         return (
           <div>
-            <p className="font-semibold text-white">
+            <p className="font-semibold text-ink">
               {items.length} parts
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted">
               {items.filter(item => item.isAvailable).length} available
             </p>
           </div>
@@ -215,7 +215,7 @@ export default function Vendors() {
         );
 
         return (
-          <span className="font-bold text-emerald-400">
+          <span className="font-bold text-success">
             {quantity} units
           </span>
         );
@@ -225,8 +225,8 @@ export default function Vendors() {
       header: 'Delivery',
       accessor: 'averageDeliveryTime',
       render: vendor => (
-        <span className="flex items-center gap-2 text-slate-300">
-          <Clock size={15} className="text-blue-400" />
+        <span className="flex items-center gap-2 text-ink-2">
+          <Clock size={15} className="text-brand-400" />
           {vendor.averageDeliveryTime ?? '-'} hrs
         </span>
       )
@@ -235,7 +235,7 @@ export default function Vendors() {
       header: 'Reliability',
       accessor: 'reliabilityScore',
       render: vendor => (
-        <span className="flex items-center gap-2 text-amber-400">
+        <span className="flex items-center gap-2 text-warning">
           <Star size={15} />
           {vendor.reliabilityScore ?? '-'}%
         </span>
@@ -260,10 +260,10 @@ export default function Vendors() {
       {/* HEADER */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="page-title">
             External Vendors
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             Supplier network, part availability and sourcing information
           </p>
         </div>
@@ -271,7 +271,7 @@ export default function Vendors() {
         <button
           onClick={() => loadData(true)}
           disabled={refreshing}
-          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-white hover:bg-dark-700 disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-ink hover:bg-dark-700 disabled:opacity-50"
         >
           <RefreshCw
             size={16}
@@ -284,48 +284,48 @@ export default function Vendors() {
       {/* SUMMARY CARDS */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Total Vendors</p>
-            <Truck size={22} className="text-blue-400" />
+            <p className="text-sm text-muted">Total Vendors</p>
+            <Truck size={22} className="text-brand-400" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {vendors.length}
           </p>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Active Vendors</p>
-            <Truck size={22} className="text-emerald-400" />
+            <p className="text-sm text-muted">Active Vendors</p>
+            <Truck size={22} className="text-success" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {activeVendors}
           </p>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Vendor Stock</p>
-            <Package size={22} className="text-purple-400" />
+            <p className="text-sm text-muted">Vendor Stock</p>
+            <Package size={22} className="text-brand-400" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {totalVendorStock}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             Available quantity across vendor records
           </p>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Available Part Listings</p>
-            <IndianRupee size={22} className="text-amber-400" />
+            <p className="text-sm text-muted">Available Part Listings</p>
+            <IndianRupee size={22} className="text-warning" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {availableItems}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             Vendor inventory entries marked available
           </p>
         </div>
@@ -337,20 +337,20 @@ export default function Vendors() {
         <div className="relative min-w-[220px] flex-1">
           <Search
             size={17}
-            className="absolute left-3 top-3 text-slate-400"
+            className="absolute left-3 top-3 text-muted"
           />
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search vendor, code, contact or location..."
-            className="w-full rounded-lg border border-dark-700 bg-dark-800 py-2.5 pl-10 pr-4 text-sm text-white outline-none focus:border-blue-500"
+            placeholder="Search vendor, code, contact or location…"
+            className="card w-full py-2.5 pl-10 pr-4 text-sm text-ink outline-none focus:border-brand-500"
           />
         </div>
 
         <select
           value={statusFilter}
           onChange={e => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-white outline-none"
+          className="rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-ink outline-none"
         >
           <option value="All">All Vendors</option>
           <option value="Active">Active Vendors</option>
@@ -359,12 +359,12 @@ export default function Vendors() {
       </div>
 
       {/* VENDOR TABLE */}
-      <div className="rounded-xl border border-dark-700 bg-dark-800 p-4">
+      <div className="card p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-white">
+          <h2 className="section-title">
             Vendor Network
           </h2>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-muted">
             Showing {filteredVendors.length} of {vendors.length} vendors
           </span>
         </div>
@@ -378,12 +378,12 @@ export default function Vendors() {
       </div>
 
       {/* VENDOR PART CATALOGUE */}
-      <div className="rounded-xl border border-dark-700 bg-dark-800 p-4">
+      <div className="card p-4">
         <div className="mb-4">
-          <h2 className="font-semibold text-white">
+          <h2 className="section-title">
             Vendor Parts Catalogue
           </h2>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             Part-wise pricing, availability and delivery estimates
           </p>
         </div>
@@ -394,7 +394,7 @@ export default function Vendors() {
               header: 'Vendor',
               accessor: 'vendor',
               render: item => (
-                <span className="font-medium text-white">
+                <span className="font-medium text-ink">
                   {typeof item.vendor === 'object'
                     ? item.vendor?.name || '-'
                     : vendors.find(v => String(v._id) === String(item.vendor))?.name || '-'}
@@ -406,10 +406,10 @@ export default function Vendors() {
               accessor: 'part',
               render: item => (
                 <div>
-                  <p className="font-medium text-slate-200">
+                  <p className="font-medium text-ink">
                     {getPartName(item)}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">
+                  <p className="mt-1 text-xs text-muted">
                     {typeof item.part === 'object'
                       ? item.part?.partNumber || ''
                       : ''}
@@ -421,7 +421,7 @@ export default function Vendors() {
               header: 'Available Quantity',
               accessor: 'availableQuantity',
               render: item => (
-                <span className="font-semibold text-emerald-400">
+                <span className="font-semibold text-success">
                   {item.availableQuantity} units
                 </span>
               )
@@ -430,7 +430,7 @@ export default function Vendors() {
               header: 'Unit Price',
               accessor: 'unitPrice',
               render: item => (
-                <span className="text-slate-200">
+                <span className="text-ink">
                   {formatPrice(item.unitPrice)}
                 </span>
               )
@@ -439,7 +439,7 @@ export default function Vendors() {
               header: 'Delivery',
               accessor: 'estimatedDeliveryHours',
               render: item => (
-                <span className="text-slate-300">
+                <span className="text-ink-2">
                   {item.estimatedDeliveryHours} hrs
                 </span>
               )

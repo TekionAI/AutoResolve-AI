@@ -57,8 +57,8 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
     {
       title: 'Plan acceptance rate',
       icon: CheckCircle2,
-      accent: 'text-blue-400',
-      border: 'border-blue-500/30',
+      accent: 'text-brand-400',
+      border: 'border-brand-500/30',
       value: k?.acceptanceRate === null || k?.acceptanceRate === undefined
         ? '–'
         : `${Math.round(k.acceptanceRate * 100)}%`,
@@ -71,8 +71,8 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
     {
       title: '₹ saved per RO',
       icon: IndianRupee,
-      accent: 'text-emerald-400',
-      border: 'border-emerald-500/30',
+      accent: 'text-success',
+      border: 'border-success/30',
       value: k?.rupeesPerRo === null || k?.rupeesPerRo === undefined ? '–' : formatRupees(k.rupeesPerRo),
       detail: k
         ? k.rosHelped
@@ -83,8 +83,8 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
     {
       title: 'Avg stall → resolution',
       icon: Timer,
-      accent: 'text-amber-400',
-      border: 'border-amber-500/30',
+      accent: 'text-warning',
+      border: 'border-warning/30',
       value: k ? formatDuration(k.avgResolutionMinutes) : '–',
       detail: k
         ? `${plural(k.stallsResolvedInPeriod, 'stall')} resolved ${periodWord} · ${k.stallsCaught} caught, ${k.stallsOpen} still open`
@@ -93,8 +93,8 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
     {
       title: 'Idle hours recovered',
       icon: Clock3,
-      accent: 'text-[#00C3B4]',
-      border: 'border-[#00C3B4]/30',
+      accent: 'text-brand-500',
+      border: 'border-brand-500/30',
       value: k ? `${k.idleHoursRecovered} h` : '–',
       detail: k
         ? `${plural(k.jobsPulledForward, 'job')} pulled into time that would have waited on parts`
@@ -105,18 +105,18 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-400">
-          <Radio size={14} className="text-emerald-400" />
-          Results · measured, not modelled
+        <div className="flex items-center gap-2 text-xs font-semibold text-muted">
+          <Radio size={14} className="text-success" />
+          Results, measured not modelled
         </div>
 
-        <div className="flex rounded-lg border border-dark-700 bg-dark-900 p-1">
+        <div className="card-inset flex p-1">
           {PERIODS.map(({ key, label }) => (
             <button
               key={key}
               onClick={() => setPeriod(key)}
               className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                period === key ? 'bg-[#00C3B4]/15 text-[#00C3B4]' : 'text-slate-400 hover:text-white'
+                period === key ? 'bg-brand-500/15 text-brand-500' : 'text-muted hover:text-ink'
               }`}
             >
               {label}
@@ -132,13 +132,13 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
             className={`rounded-xl border ${border} bg-dark-800 p-5 shadow-sm`}
           >
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-400">{title}</p>
+              <p className="text-sm font-medium text-muted">{title}</p>
               <Icon size={20} className={accent} />
             </div>
             <p className={`mt-3 text-3xl font-bold tracking-tight ${accent}`}>
               {value}
             </p>
-            <p className="mt-2 text-xs text-slate-500">{detail}</p>
+            <p className="mt-2 text-xs text-muted">{detail}</p>
           </div>
         ))}
       </div>
