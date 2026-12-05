@@ -99,14 +99,14 @@ function ReceiveForm({ item, onReceived, initialReceived = null, scanned = false
   };
 
   const inputClass =
-    'w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-white outline-none focus:border-[#00C3B4]';
+    'w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-ink outline-none focus:border-brand-500';
 
   return (
     <form
       onSubmit={submit}
       className="mt-4 grid grid-cols-1 gap-3 border-t border-dark-700 pt-4 sm:grid-cols-[110px_110px_1fr_auto] sm:items-end"
     >
-      <label className="text-xs text-slate-400">
+      <label className="text-xs text-muted">
         Received OK
         <input
           type="number"
@@ -118,7 +118,7 @@ function ReceiveForm({ item, onReceived, initialReceived = null, scanned = false
         />
       </label>
 
-      <label className="text-xs text-slate-400">
+      <label className="text-xs text-muted">
         Damaged
         <input
           type="number"
@@ -130,7 +130,7 @@ function ReceiveForm({ item, onReceived, initialReceived = null, scanned = false
         />
       </label>
 
-      <label className="text-xs text-slate-400">
+      <label className="text-xs text-muted">
         Notes (optional)
         <input
           type="text"
@@ -146,16 +146,16 @@ function ReceiveForm({ item, onReceived, initialReceived = null, scanned = false
         ref={submitRef}
         type="submit"
         disabled={invalid || saving}
-        className={`flex items-center justify-center gap-2 rounded-lg bg-[#00C3B4] px-4 py-2 text-sm font-semibold text-dark-900 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${
-          scanned ? 'ring-2 ring-white/70 ring-offset-2 ring-offset-dark-800' : ''
+        className={`flex items-center justify-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-dark-900 transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${
+          scanned ? 'ring-2 ring-ink/70 ring-offset-2 ring-offset-dark-800' : ''
         }`}
       >
         <PackageCheck size={16} />
-        {saving ? 'Saving...' : 'Check in'}
+        {saving ? 'Saving…' : 'Check in'}
       </button>
 
       {total > outstanding && (
-        <p className="text-xs text-red-400 sm:col-span-4">
+        <p className="text-xs text-error sm:col-span-4">
           Only {outstanding} unit(s) are still expected on this delivery.
         </p>
       )}
@@ -198,9 +198,9 @@ function DelayForm({ item, onUpdated }) {
   return (
     <form
       onSubmit={submit}
-      className="mt-3 flex flex-wrap items-end gap-3 border-t border-slate-700/60 pt-3"
+      className="mt-3 flex flex-wrap items-end gap-3 border-t border-rule-2/60 pt-3"
     >
-      <label className="text-xs text-slate-400">
+      <label className="text-xs text-muted">
         Supplier delay (hours)
         <input
           type="number"
@@ -208,28 +208,28 @@ function DelayForm({ item, onUpdated }) {
           step="0.25"
           value={hours}
           onChange={(e) => setHours(e.target.value)}
-          className="mt-1 block w-28 rounded-md border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-white"
+          className="mt-1 block w-28 rounded-md border border-muted-2 bg-paper-2 px-2 py-1.5 text-sm text-ink"
           placeholder="e.g. 6"
         />
       </label>
-      <label className="min-w-[12rem] flex-1 text-xs text-slate-400">
+      <label className="min-w-[12rem] flex-1 text-xs text-muted">
         Reason (optional)
         <input
           type="text"
           maxLength={200}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          className="mt-1 block w-full rounded-md border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-white"
+          className="mt-1 block w-full rounded-md border border-muted-2 bg-paper-2 px-2 py-1.5 text-sm text-ink"
           placeholder="e.g. Truck breakdown on the expressway"
         />
       </label>
       <button
         type="submit"
         disabled={invalid || saving}
-        className="inline-flex items-center gap-2 rounded-md border border-amber-500/60 px-3 py-1.5 text-sm font-semibold text-amber-300 hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex items-center gap-2 rounded-md border border-warning/60 px-3 py-1.5 text-sm font-semibold text-warning hover:bg-warning/10 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Clock size={16} />
-        {saving ? 'Updating...' : 'Report delay'}
+        {saving ? 'Updating…' : 'Report delay'}
       </button>
     </form>
   );
@@ -311,10 +311,10 @@ export default function Receiving() {
   ).length;
 
   const summaryCards = [
-    { title: 'Deliveries Expected', value: openItems.length, icon: Truck, color: 'text-blue-400' },
-    { title: 'Units Expected', value: unitsExpected, icon: Boxes, color: 'text-[#00C3B4]' },
-    { title: 'Overdue', value: overdueCount, icon: AlertTriangle, color: 'text-red-400' },
-    { title: 'Partly Received', value: partialCount, icon: Clock, color: 'text-amber-400' }
+    { title: 'Deliveries Expected', value: openItems.length, icon: Truck, color: 'text-brand-400' },
+    { title: 'Units Expected', value: unitsExpected, icon: Boxes, color: 'text-brand-500' },
+    { title: 'Overdue', value: overdueCount, icon: AlertTriangle, color: 'text-error' },
+    { title: 'Partly Received', value: partialCount, icon: Clock, color: 'text-warning' }
   ];
 
   // Each receipt becomes one history row.
@@ -331,10 +331,10 @@ export default function Receiving() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+          <h1 className="page-title">
             Stock Receiving
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             Ordered parts are added to inventory only after they are checked in here
           </p>
         </div>
@@ -342,7 +342,7 @@ export default function Receiving() {
         <button
           onClick={() => loadData(true)}
           disabled={refreshing}
-          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm font-medium text-white transition-all hover:border-dark-500 hover:bg-dark-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-dark-500 hover:bg-dark-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
           Refresh
@@ -355,13 +355,13 @@ export default function Receiving() {
           return (
             <div
               key={card.title}
-              className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm"
+              className="card p-5"
             >
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-slate-400">{card.title}</p>
+                <p className="text-sm font-medium text-muted">{card.title}</p>
                 <Icon className={card.color} size={21} />
               </div>
-              <p className="mt-3 text-3xl font-bold tracking-tight text-white">
+              <p className="mt-3 text-3xl font-bold tracking-tight text-ink">
                 {card.value}
               </p>
             </div>
@@ -379,10 +379,10 @@ export default function Receiving() {
           <button
             key={key}
             onClick={() => setTab(key)}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all ${
+            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
               tab === key
-                ? 'bg-[#00C3B4]/10 text-[#00C3B4] border border-[#00C3B4]/30'
-                : 'border border-dark-700 bg-dark-800 text-slate-300 hover:bg-dark-700'
+                ? 'bg-brand-500/10 text-brand-500 border border-brand-500/30'
+                : 'border border-dark-700 bg-dark-800 text-ink-2 hover:bg-dark-700'
             }`}
           >
             <Icon size={16} />
@@ -394,7 +394,7 @@ export default function Receiving() {
       {tab === 'open' && (
         <div className="space-y-4">
           {openItems.length === 0 && (
-            <div className="rounded-xl border border-dark-700 bg-dark-800 p-10 text-center text-sm text-slate-400">
+            <div className="card p-10 text-center text-sm text-muted">
               Nothing is waiting to be received.
             </div>
           )}
@@ -410,30 +410,30 @@ export default function Receiving() {
                 id={`delivery-${item._id}`}
                 className={`rounded-xl border bg-dark-800 p-5 transition-shadow ${
                   isScanned
-                    ? 'border-[#00C3B4] shadow-[0_0_0_3px_rgba(0,195,180,0.35)]'
+                    ? 'border-brand-500 ring-[3px] ring-brand-500/35'
                     : overdue
-                      ? 'border-red-500/40'
+                      ? 'border-error/40'
                       : 'border-dark-700'
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-base font-semibold text-white">
+                    <p className="text-base font-semibold text-ink">
                       {item.part?.name || 'Unknown part'}
-                      <span className="ml-2 text-xs font-normal text-slate-500">
+                      <span className="ml-2 text-xs font-normal text-muted">
                         {item.part?.partNumber}
                       </span>
                     </p>
-                    <p className="mt-1 text-sm text-slate-400">
+                    <p className="mt-1 text-sm text-muted">
                       From {sourceLabel(item)} · {item.sourceType}
                       {item.repairOrder?.roNumber && (
                         <>
                           {' '}· for{' '}
-                          <span className="text-slate-200">
+                          <span className="text-ink">
                             {item.repairOrder.roNumber}
                           </span>
                           {item.repairOrder.priority && (
-                            <span className="text-slate-500">
+                            <span className="text-muted">
                               {' '}({item.repairOrder.priority})
                             </span>
                           )}
@@ -446,24 +446,24 @@ export default function Receiving() {
 
                 <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
                   <div>
-                    <p className="text-xs text-slate-500">Ordered</p>
-                    <p className="font-semibold text-white">{item.orderedQuantity}</p>
+                    <p className="text-xs text-muted">Ordered</p>
+                    <p className="font-semibold text-ink">{item.orderedQuantity}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-slate-500">Received</p>
-                    <p className="font-semibold text-emerald-400">{item.receivedQuantity}</p>
+                    <p className="text-xs text-muted">Received</p>
+                    <p className="font-semibold text-success">{item.receivedQuantity}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-slate-500">Damaged</p>
-                    <p className="font-semibold text-red-400">{item.damagedQuantity}</p>
+                    <p className="text-xs text-muted">Damaged</p>
+                    <p className="font-semibold text-error">{item.damagedQuantity}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-slate-500">Still expected</p>
-                    <p className="font-semibold text-[#00C3B4]">{outstanding}</p>
+                    <p className="text-xs text-muted">Still expected</p>
+                    <p className="font-semibold text-brand-500">{outstanding}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-slate-500">Expected by</p>
-                    <p className={`font-semibold ${overdue ? 'text-red-400' : 'text-white'}`}>
+                    <p className="text-xs text-muted">Expected by</p>
+                    <p className={`font-semibold ${overdue ? 'text-error' : 'text-ink'}`}>
                       {formatDateTime(item.expectedAt)}
                       {overdue && ' · overdue'}
                     </p>
@@ -490,9 +490,9 @@ export default function Receiving() {
       )}
 
       {tab === 'history' && (
-        <div className="overflow-x-auto rounded-xl border border-dark-700 bg-dark-800">
+        <div className="card overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-dark-700 text-xs uppercase text-slate-500">
+            <thead className="border-b border-dark-700 text-xs text-muted">
               <tr>
                 <th className="px-4 py-3">Received</th>
                 <th className="px-4 py-3">Part</th>
@@ -507,21 +507,21 @@ export default function Receiving() {
             <tbody>
               {historyRows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={8} className="px-4 py-10 text-center text-muted">
                     No completed deliveries yet.
                   </td>
                 </tr>
               )}
               {historyRows.map(({ item, receipt }) => (
                 <tr key={receipt._id} className="border-b border-dark-700/60 last:border-0">
-                  <td className="px-4 py-3 text-slate-300">{formatDateTime(receipt.receivedAt)}</td>
-                  <td className="px-4 py-3 text-white">{item.part?.name || '—'}</td>
-                  <td className="px-4 py-3 text-slate-300">{sourceLabel(item)}</td>
-                  <td className="px-4 py-3 text-slate-300">{item.repairOrder?.roNumber || '—'}</td>
-                  <td className="px-4 py-3 text-right text-emerald-400">{receipt.receivedQuantity}</td>
-                  <td className="px-4 py-3 text-right text-red-400">{receipt.damagedQuantity}</td>
-                  <td className="px-4 py-3 text-slate-300">{receipt.receivedBy?.name || '—'}</td>
-                  <td className="px-4 py-3 text-slate-400">{receipt.notes || '—'}</td>
+                  <td className="px-4 py-3 text-ink-2">{formatDateTime(receipt.receivedAt)}</td>
+                  <td className="px-4 py-3 text-ink">{item.part?.name || '—'}</td>
+                  <td className="px-4 py-3 text-ink-2">{sourceLabel(item)}</td>
+                  <td className="px-4 py-3 text-ink-2">{item.repairOrder?.roNumber || '—'}</td>
+                  <td className="px-4 py-3 text-right text-success">{receipt.receivedQuantity}</td>
+                  <td className="px-4 py-3 text-right text-error">{receipt.damagedQuantity}</td>
+                  <td className="px-4 py-3 text-ink-2">{receipt.receivedBy?.name || '—'}</td>
+                  <td className="px-4 py-3 text-muted">{receipt.notes || '—'}</td>
                 </tr>
               ))}
             </tbody>

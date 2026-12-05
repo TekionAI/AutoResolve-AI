@@ -23,20 +23,20 @@ const formatWhen = (value) =>
 
 function Section({ icon: Icon, title, subtitle, children }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800">
+    <section className="card overflow-hidden">
       <div className="border-b border-dark-700 p-5">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
-          <Icon size={19} className="text-[#00C3B4]" /> {title}
+        <h2 className="section-title flex items-center gap-2">
+          <Icon size={19} className="text-brand-500" /> {title}
         </h2>
-        {subtitle && <p className="mt-1 text-sm text-slate-400">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       <div className="overflow-x-auto">{children}</div>
     </section>
   );
 }
 
-const th = 'px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500';
-const td = 'px-4 py-3 text-sm text-slate-300';
+const th = 'px-4 py-3 text-left text-xs font-semibold text-muted';
+const td = 'px-4 py-3 text-sm text-ink-2';
 
 export default function GroupDashboard() {
   const [data, setData] = useState(null);
@@ -69,27 +69,27 @@ export default function GroupDashboard() {
   const worst = stores[0]?.openStalls > 0 ? stores[0].dealershipId : null;
 
   const cards = [
-    { label: 'Rooftops', value: totals.rooftops, color: 'text-white' },
-    { label: 'Open stalls across the group', value: totals.openStalls, color: totals.openStalls ? 'text-red-400' : 'text-emerald-400' },
-    { label: 'Transfers in progress', value: transfers.open, color: 'text-[#00C3B4]' },
-    { label: 'Parts short right now', value: totals.partsShort, color: totals.partsShort ? 'text-amber-400' : 'text-emerald-400' },
+    { label: 'Rooftops', value: totals.rooftops, color: 'text-ink' },
+    { label: 'Open stalls across the group', value: totals.openStalls, color: totals.openStalls ? 'text-error' : 'text-success' },
+    { label: 'Transfers in progress', value: transfers.open, color: 'text-brand-500' },
+    { label: 'Parts short right now', value: totals.partsShort, color: totals.partsShort ? 'text-warning' : 'text-success' },
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-white">
-            <Building2 className="text-[#00C3B4]" /> Dealer Group
+          <h1 className="page-title flex items-center gap-3">
+            <Building2 className="text-brand-500" /> Dealer Group
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             Every rooftop on one screen · this week since {formatWhen(data.since)}
           </p>
         </div>
         <button
           onClick={() => load(true)}
           disabled={refreshing}
-          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm font-medium text-white hover:bg-dark-700 disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm font-medium text-ink hover:bg-dark-700 disabled:opacity-50"
         >
           <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} /> Refresh
         </button>
@@ -97,8 +97,8 @@ export default function GroupDashboard() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
-          <div key={card.label} className="rounded-xl border border-dark-700 bg-dark-800 p-5">
-            <p className="text-sm font-medium text-slate-400">{card.label}</p>
+          <div key={card.label} className="card p-5">
+            <p className="text-sm font-medium text-muted">{card.label}</p>
             <p className={`mt-3 text-3xl font-bold tracking-tight ${card.color}`}>{card.value}</p>
           </div>
         ))}
@@ -120,16 +120,16 @@ export default function GroupDashboard() {
             {stores.map((s) => (
               <tr
                 key={s.dealershipId}
-                className={`border-b border-dark-700/60 last:border-0 ${s.dealershipId === worst ? 'bg-red-500/5' : ''}`}
+                className={`border-b border-dark-700/60 last:border-0 ${s.dealershipId === worst ? 'bg-error/5' : ''}`}
               >
-                <td className={`${td} font-medium text-white`}>
+                <td className={`${td} font-medium text-ink`}>
                   {s.name}
                   {s.dealershipId === viewerDealershipId && (
-                    <span className="ml-2 rounded bg-[#00C3B4]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#00C3B4]">YOUR STORE</span>
+                    <span className="ml-2 rounded bg-brand-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-brand-500">YOUR STORE</span>
                   )}
-                  {s.city && <span className="ml-2 text-xs font-normal text-slate-500">{s.city}</span>}
+                  {s.city && <span className="ml-2 text-xs font-normal text-muted">{s.city}</span>}
                 </td>
-                <td className={`${td} text-right font-semibold ${s.openStalls ? 'text-red-400' : 'text-slate-500'}`}>{s.openStalls}</td>
+                <td className={`${td} text-right font-semibold ${s.openStalls ? 'text-error' : 'text-muted'}`}>{s.openStalls}</td>
                 <td className={`${td} text-right`}>{s.caughtThisWeek}</td>
                 <td className={`${td} text-right`}>{s.resolvedThisWeek}</td>
                 <td className={`${td} text-right`}>{formatDuration(s.avgResolutionMinutes)}</td>
@@ -146,7 +146,7 @@ export default function GroupDashboard() {
         subtitle="For every part a store is short of right now: full quantity first, then the fastest ETA, then reliability"
       >
         {best.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-slate-400">No store is short of parts right now.</p>
+          <p className="px-5 py-10 text-center text-sm text-muted">No store is short of parts right now.</p>
         ) : (
           <table className="w-full">
             <thead className="border-b border-dark-700">
@@ -164,24 +164,24 @@ export default function GroupDashboard() {
             <tbody>
               {best.map((row) => (
                 <tr key={`${row.shortAtId}-${row.partId}`} className="border-b border-dark-700/60 last:border-0">
-                  <td className={`${td} font-medium text-white`}>{row.part}</td>
+                  <td className={`${td} font-medium text-ink`}>{row.part}</td>
                   <td className={td}>{row.shortAt}</td>
                   <td className={`${td} text-right`}>{row.quantity}</td>
                   {row.best ? (
                     <>
-                      <td className={`${td} font-medium text-emerald-300`}>
+                      <td className={`${td} font-medium text-success`}>
                         {row.best.name}
-                        {!row.best.coversAll && <span className="ml-2 text-xs text-amber-300">partial</span>}
+                        {!row.best.coversAll && <span className="ml-2 text-xs text-warning">partial</span>}
                       </td>
                       <td className={`${td} text-right`}>{row.best.free}</td>
                       <td className={`${td} text-right`}>{row.best.etaHours} h</td>
                       <td className={`${td} text-right`}>{row.best.reliability}</td>
-                      <td className={`${td} text-xs text-slate-400`}>
+                      <td className={`${td} text-xs text-muted`}>
                         {row.alternatives.map((a) => `${a.name} (${a.free}, ${a.etaHours} h)`).join(' · ') || '–'}
                       </td>
                     </>
                   ) : (
-                    <td colSpan={5} className={`${td} text-amber-300`}>No sister store has it free · order from a vendor</td>
+                    <td colSpan={5} className={`${td} text-warning`}>No sister store has it free · order from a vendor</td>
                   )}
                 </tr>
               ))}
@@ -192,7 +192,7 @@ export default function GroupDashboard() {
 
       <Section icon={Truck} title="Transfers between stores" subtitle={`${transfers.total} this week or still open · ${transfers.open} in progress`}>
         {transfers.total === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-slate-400">No transfers between stores this week.</p>
+          <p className="px-5 py-10 text-center text-sm text-muted">No transfers between stores this week.</p>
         ) : (
           <div className="grid gap-0 lg:grid-cols-2">
             <table className="w-full border-b border-dark-700 lg:border-b-0 lg:border-r">
@@ -208,9 +208,9 @@ export default function GroupDashboard() {
                 {transfers.routes.map((r) => (
                   <tr key={`${r.from}-${r.to}`} className="border-b border-dark-700/60 last:border-0">
                     <td className={td}>
-                      <span className="text-white">{r.from}</span>
-                      <ArrowRight size={13} className="mx-1.5 inline text-slate-500" />
-                      <span className="text-white">{r.to}</span>
+                      <span className="text-ink">{r.from}</span>
+                      <ArrowRight size={13} className="mx-1.5 inline text-muted" />
+                      <span className="text-ink">{r.to}</span>
                     </td>
                     <td className={`${td} text-right`}>{r.transfers}</td>
                     <td className={`${td} text-right`}>{r.units}</td>
@@ -231,8 +231,8 @@ export default function GroupDashboard() {
                 {transfers.recent.map((t) => (
                   <tr key={t.id} className="border-b border-dark-700/60 last:border-0">
                     <td className={td}>
-                      <span className="text-white">{t.quantity} × {t.part}</span>
-                      <span className="block text-xs text-slate-500">{t.from} → {t.to} · {formatWhen(t.createdAt)}</span>
+                      <span className="text-ink">{t.quantity} × {t.part}</span>
+                      <span className="block text-xs text-muted">{t.from} → {t.to} · {formatWhen(t.createdAt)}</span>
                     </td>
                     <td className={td}><StatusBadge status={t.status} /></td>
                     <td className={`${td} text-right`}>{formatWhen(t.expectedAt)}</td>

@@ -16,9 +16,12 @@ build/
 *.log
 npm-debug.log*
 
-# OS files
+# OS files (macOS Finder and zip leftovers too)
 .DS_Store
 Thumbs.db
+__MACOSX/
+._*
+.AppleDouble
 
 
 

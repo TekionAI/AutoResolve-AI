@@ -26,31 +26,31 @@ export default function LearningPanel({ refreshKey = 0 }) {
   const adjusted = (summary.sources || []).filter((s) => s.effects?.length);
 
   return (
-    <section className="rounded-xl border border-dark-700 bg-dark-800">
+    <section className="card">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         className="flex w-full items-center justify-between gap-3 p-5 text-left"
       >
         <span className="flex items-center gap-3">
-          <span className="rounded-lg bg-amber-500/10 p-2 text-amber-400">
+          <span className="rounded-lg bg-warning/10 p-2 text-warning">
             <GraduationCap size={19} />
           </span>
           <span>
-            <span className="block font-semibold text-white">What AutoResolve has learned</span>
-            <span className="block text-xs text-slate-400">
+            <span className="block font-semibold text-ink">What AutoResolve has learned</span>
+            <span className="block text-xs text-muted">
               From {summary.deliveries} deliveries and {summary.decisions} manager decisions in the
               last {summary.days} days · {adjusted.length} supplier(s) planned differently
             </span>
           </span>
         </span>
-        <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={18} className={`text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
         <div className="overflow-x-auto border-t border-dark-700">
           <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-dark-900 text-xs uppercase tracking-wide text-slate-400">
+            <thead className="bg-dark-900 text-xs text-muted">
               <tr>
                 <th className="px-4 py-3">Supplier</th>
                 <th className="px-4 py-3">On time</th>
@@ -63,42 +63,42 @@ export default function LearningPanel({ refreshKey = 0 }) {
               {summary.sources.map((s) => (
                 <tr key={s.key} className="border-t border-dark-700 align-top">
                   <td className="px-4 py-3">
-                    <div className="font-medium text-white">{s.sourceName}</div>
-                    <div className="text-xs text-slate-500">{s.sourceType}</div>
+                    <div className="font-medium text-ink">{s.sourceName}</div>
+                    <div className="text-xs text-muted">{s.sourceType}</div>
                   </td>
-                  <td className="px-4 py-3 text-slate-300">
+                  <td className="px-4 py-3 text-ink-2">
                     {s.deliveries ? `${Math.round(s.onTimeRate * 100)}% of ${s.deliveries}` : '—'}
                   </td>
-                  <td className="px-4 py-3 text-slate-300">
+                  <td className="px-4 py-3 text-ink-2">
                     {s.deliveries ? `${s.avgLateHours}h` : '—'}
                   </td>
-                  <td className="px-4 py-3 text-slate-300">
+                  <td className="px-4 py-3 text-ink-2">
                     {s.accepted + s.rejected
                       ? `${s.accepted} approved · ${s.rejected} rejected`
                       : '—'}
                     {s.topReason && (
-                      <div className="text-xs text-slate-500">Mostly: {s.topReason.toLowerCase()}</div>
+                      <div className="text-xs text-muted">Mostly: {s.topReason.toLowerCase()}</div>
                     )}
                   </td>
                   <td className="px-4 py-3">
                     {s.effects?.length ? (
                       <ul className="space-y-1">
                         {s.effects.map((effect, i) => (
-                          <li key={i} className="flex items-start gap-1.5 text-xs text-amber-300/90">
+                          <li key={i} className="flex items-start gap-1.5 text-xs text-warning/90">
                             <Lightbulb size={12} className="mt-0.5 shrink-0" />
                             {effect}
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <span className="text-xs text-slate-500">Not enough history to change plans</span>
+                      <span className="text-xs text-muted">Not enough history to change plans</span>
                     )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="border-t border-dark-700 px-4 py-3 text-xs text-slate-500">
+          <p className="border-t border-dark-700 px-4 py-3 text-xs text-muted">
             Rejecting a plan with a reason teaches the agent too: it won&apos;t propose that supplier
             for the same job again while another has stock.
           </p>

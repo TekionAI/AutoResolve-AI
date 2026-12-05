@@ -22,9 +22,9 @@ const day = (iso) =>
   });
 
 const RISK_STYLE = {
-  'at-risk': { label: 'At risk', chip: 'bg-red-500/15 text-red-300 border-red-500/40' },
-  attention: { label: 'Needs attention', chip: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-  ok: { label: 'Ready', chip: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
+  'at-risk': { label: 'At risk', chip: 'bg-error/15 text-error border-error/40' },
+  attention: { label: 'Needs attention', chip: 'bg-warning/15 text-warning border-warning/40' },
+  ok: { label: 'Ready', chip: 'bg-success/15 text-success border-success/40' },
 };
 
 const partLine = (p) => {
@@ -83,14 +83,14 @@ export default function TomorrowRiskCard() {
   const flagged = bookings.filter((b) => b.risk !== 'ok');
 
   return (
-    <section className="rounded-xl border border-dark-700 bg-dark-800 p-6 shadow-sm">
+    <section className="card p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
-            <CalendarCheck size={20} className="text-[#00C3B4]" />
+          <h2 className="section-title flex items-center gap-2">
+            <CalendarCheck size={20} className="text-brand-500" />
             Tomorrow at risk
           </h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-muted">
             Pre-flight parts check for {day(check.forDate)}: {summary.bookings} booking
             {summary.bookings === 1 ? '' : 's'}.{' '}
             {check.ranAt
@@ -113,21 +113,21 @@ export default function TomorrowRiskCard() {
               type="button"
               onClick={runNow}
               disabled={running}
-              className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-[#00C3B4] px-3 py-1.5 text-sm font-semibold text-dark-900 transition hover:opacity-90 disabled:opacity-50"
+              className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-dark-900 transition hover:opacity-90 disabled:opacity-50"
             >
               <Play size={14} />
-              {running ? 'Checking...' : 'Run check now'}
+              {running ? 'Checking…' : 'Run check now'}
             </button>
           )}
         </div>
       </div>
 
       {summary.bookings === 0 && (
-        <p className="mt-4 text-sm text-slate-500">No bookings for this day yet.</p>
+        <p className="mt-4 text-sm text-muted">No bookings for this day yet.</p>
       )}
 
       {summary.bookings > 0 && flagged.length === 0 && (
-        <p className="mt-4 flex items-center gap-2 text-sm text-emerald-300">
+        <p className="mt-4 flex items-center gap-2 text-sm text-success">
           <CheckCircle2 size={16} /> Every booking has its parts held or arriving in time.
         </p>
       )}
@@ -140,9 +140,9 @@ export default function TomorrowRiskCard() {
             return (
               <li key={b.repairOrder} className="rounded-lg border border-dark-700 bg-dark-900/40 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-white">
+                  <p className="text-sm font-semibold text-ink">
                     {time(b.startsAt)} · {b.roNumber} · {b.vehicle}{' '}
-                    <span className="font-normal text-slate-400">({b.operation}, {b.priority})</span>
+                    <span className="font-normal text-muted">({b.operation}, {b.priority})</span>
                   </p>
                   <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.chip}`}>
                     {style.label}
@@ -152,8 +152,8 @@ export default function TomorrowRiskCard() {
                 {lines.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {lines.map((line) => (
-                      <li key={line} className="flex items-start gap-2 text-sm text-slate-300">
-                        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-400" />
+                      <li key={line} className="flex items-start gap-2 text-sm text-ink-2">
+                        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" />
                         {line}
                       </li>
                     ))}
@@ -163,11 +163,11 @@ export default function TomorrowRiskCard() {
                 {b.likelyExtras.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {b.likelyExtras.map((x) => (
-                      <li key={x.part} className="flex items-start gap-2 text-sm text-slate-300">
-                        <PackageSearch size={14} className="mt-0.5 shrink-0 text-[#00C3B4]" />
+                      <li key={x.part} className="flex items-start gap-2 text-sm text-ink-2">
+                        <PackageSearch size={14} className="mt-0.5 shrink-0 text-brand-500" />
                         <span>
                           {x.operation} jobs here needed {x.name} in {x.jobs} of {x.of}:{' '}
-                          <span className="font-semibold text-white">
+                          <span className="font-semibold text-ink">
                             {x.action === 'reserve-ahead' ? 'reserve one ahead' : 'order one ahead'}
                           </span>
                         </span>
@@ -177,10 +177,10 @@ export default function TomorrowRiskCard() {
                 )}
 
                 {b.risk === 'at-risk' && (
-                  <p className="mt-2 text-xs text-slate-400">
+                  <p className="mt-2 text-xs text-muted">
                     {b.plan ? PLAN_TEXT[b.plan] || '' : 'Run the check to create an order-now plan.'}{' '}
                     {(b.plan === 'pending' || b.plan === 'created') && (
-                      <Link to="/ai-decision-centre" className="font-semibold text-[#00C3B4] hover:underline">
+                      <Link to="/ai-decision-centre" className="font-semibold text-brand-500 hover:underline">
                         Open AI Decision Centre
                       </Link>
                     )}

@@ -118,10 +118,10 @@ useAutoRefresh(loadData);
       accessor: 'name',
       render: dealership => (
         <div className="min-w-[190px]">
-          <p className="font-semibold text-white">
+          <p className="font-semibold text-ink">
             {dealership.name || 'Unnamed Dealership'}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             Code: {dealership.dealershipCode || '-'}
           </p>
         </div>
@@ -132,12 +132,12 @@ useAutoRefresh(loadData);
       accessor: 'location',
       render: dealership => (
         <div className="min-w-[160px]">
-          <div className="flex items-center gap-2 text-slate-200">
-            <MapPin size={15} className="text-blue-400" />
+          <div className="flex items-center gap-2 text-ink">
+            <MapPin size={15} className="text-brand-400" />
             {getDealershipLocation(dealership)}
           </div>
           {dealership.location?.address && (
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted">
               {dealership.location.address}
             </p>
           )}
@@ -149,11 +149,11 @@ useAutoRefresh(loadData);
       accessor: 'contactNumber',
       render: dealership => (
         <div className="space-y-1 text-sm">
-          <p className="flex items-center gap-2 text-slate-300">
-            <Phone size={14} className="text-slate-400" />
+          <p className="flex items-center gap-2 text-ink-2">
+            <Phone size={14} className="text-muted" />
             {dealership.contactNumber || '-'}
           </p>
-          <p className="flex items-center gap-2 text-slate-400">
+          <p className="flex items-center gap-2 text-muted">
             <Mail size={14} />
             {dealership.email || '-'}
           </p>
@@ -174,7 +174,7 @@ useAutoRefresh(loadData);
         }).length;
 
         return (
-          <span className="font-semibold text-white">
+          <span className="font-semibold text-ink">
             {count}
           </span>
         );
@@ -184,7 +184,7 @@ useAutoRefresh(loadData);
       header: 'Total Stock',
       accessor: 'totalStock',
       render: dealership => (
-        <span className="font-bold text-emerald-400">
+        <span className="font-bold text-success">
           {getDealershipStock(dealership, inventory)} units
         </span>
       )
@@ -198,10 +198,10 @@ useAutoRefresh(loadData);
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="page-title">
             Sister Dealerships
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             Dealership network, locations and parts availability
           </p>
         </div>
@@ -209,7 +209,7 @@ useAutoRefresh(loadData);
         <button
           onClick={() => loadData(true)}
           disabled={refreshing}
-          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-white hover:bg-dark-700 disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2 text-sm text-ink hover:bg-dark-700 disabled:opacity-50"
         >
           <RefreshCw
             size={16}
@@ -222,41 +222,41 @@ useAutoRefresh(loadData);
       {/* SUMMARY */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-muted">
               Total Dealerships
             </p>
-            <Building2 size={22} className="text-blue-400" />
+            <Building2 size={22} className="text-brand-400" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {dealerships.length}
           </p>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-muted">
               Inventory Records
             </p>
-            <Package size={22} className="text-purple-400" />
+            <Package size={22} className="text-brand-400" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {inventory.length}
           </p>
         </div>
 
-        <div className="rounded-xl border border-dark-700 bg-dark-800 p-5">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-muted">
               Network Stock
             </p>
-            <Package size={22} className="text-emerald-400" />
+            <Package size={22} className="text-success" />
           </div>
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {totalStock}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             Total available inventory units
           </p>
         </div>
@@ -267,23 +267,23 @@ useAutoRefresh(loadData);
       <div className="relative">
         <Search
           size={17}
-          className="absolute left-3 top-3 text-slate-400"
+          className="absolute left-3 top-3 text-muted"
         />
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search dealership, code, location or contact..."
-          className="w-full rounded-lg border border-dark-700 bg-dark-800 py-2.5 pl-10 pr-4 text-sm text-white outline-none focus:border-blue-500"
+          placeholder="Search dealership, code, location or contact…"
+          className="card w-full py-2.5 pl-10 pr-4 text-sm text-ink outline-none focus:border-brand-500"
         />
       </div>
 
       {/* DEALERSHIP TABLE */}
-      <div className="rounded-xl border border-dark-700 bg-dark-800 p-4">
+      <div className="card p-4">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-semibold text-white">
+          <h2 className="section-title">
             Dealership Network
           </h2>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-muted">
             {filteredDealerships.length} dealerships
           </span>
         </div>

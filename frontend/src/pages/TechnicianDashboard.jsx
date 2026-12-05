@@ -141,7 +141,7 @@ export default function TechnicianDashboard() {
 
   if (!dashboard) {
     return (
-      <div className="p-6 text-red-400">
+      <div className="p-6 text-error">
         {error || 'Technician dashboard data is unavailable.'}
         <button
           onClick={() => fetchDashboard()}
@@ -162,36 +162,36 @@ export default function TechnicianDashboard() {
       label: 'Total Jobs',
       value: summary.totalJobs || 0,
       icon: Briefcase,
-      color: 'text-blue-400'
+      color: 'text-brand-400'
     },
     {
       label: 'Pending Jobs',
       value: summary.pendingJobs || 0,
       icon: Clock,
-      color: 'text-yellow-400'
+      color: 'text-warning'
     },
     {
       label: 'In Progress',
       value: summary.inProgressJobs || 0,
       icon: Wrench,
-      color: 'text-purple-400'
+      color: 'text-brand-400'
     },
     {
       label: 'Completed',
       value: summary.completedJobs || 0,
       icon: CheckCircle,
-      color: 'text-green-400'
+      color: 'text-success'
     }
   ];
 
   return (
-    <div className="space-y-6 p-0 sm:p-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+          <h1 className="page-title">
             My Jobs
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             View your assigned jobs and update their progress.
           </p>
         </div>
@@ -199,7 +199,7 @@ export default function TechnicianDashboard() {
         <button
           onClick={() => fetchDashboard(true)}
           disabled={refreshing}
-          className="flex items-center gap-2 rounded-lg border border-dark-600 bg-dark-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-dark-600 disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg border border-dark-600 bg-dark-700 px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-dark-600 disabled:opacity-50"
         >
           <RefreshCw
             size={16}
@@ -213,46 +213,43 @@ export default function TechnicianDashboard() {
       <InstallAppBanner />
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
+        <div className="flex items-center gap-2 rounded-lg border border-error/30 bg-error/10 p-3 text-sm text-error">
           <AlertTriangle size={18} />
           {error}
         </div>
       )}
 
-      <div className="rounded-xl border border-dark-700 bg-dark-800 p-6 shadow-sm">
+      <div className="card p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-blue-400">
-              Technician Profile
-            </p>
-            <h2 className="text-xl font-semibold text-white">
+            <h2 className="section-title">
               Welcome, {technician.name || 'Technician'}
             </h2>
           </div>
 
-          <span className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-400">
+          <span className="rounded-lg border border-success/20 bg-success/10 px-3 py-1.5 text-xs font-medium text-success">
             {technician.availabilityStatus || 'Availability N/A'}
           </span>
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 border-t border-dark-700 pt-4 sm:grid-cols-3">
           <div>
-            <p className="text-xs text-slate-500">Employee ID</p>
-            <p className="mt-1 text-sm font-medium text-slate-200">
+            <p className="text-xs text-muted">Employee ID</p>
+            <p className="mt-1 text-sm font-medium text-ink">
               {technician.employeeId || 'N/A'}
             </p>
           </div>
 
           <div>
-            <p className="text-xs text-slate-500">Shift Timing</p>
-            <p className="mt-1 text-sm font-medium text-slate-200">
+            <p className="text-xs text-muted">Shift Timing</p>
+            <p className="mt-1 text-sm font-medium text-ink">
               {technician.shiftStart || '09:00'} - {technician.shiftEnd || '18:00'}
             </p>
           </div>
 
           <div>
-            <p className="text-xs text-slate-500">Availability</p>
-            <p className="mt-1 text-sm font-medium text-slate-200">
+            <p className="text-xs text-muted">Availability</p>
+            <p className="mt-1 text-sm font-medium text-ink">
               {technician.availabilityStatus || 'N/A'}
             </p>
           </div>
@@ -260,14 +257,14 @@ export default function TechnicianDashboard() {
 
         {(technician.skills || []).length > 0 && (
           <div className="mt-5 border-t border-dark-700 pt-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <p className="mb-3 text-xs font-semibold text-muted">
               Skills
             </p>
             <div className="flex flex-wrap gap-2">
               {technician.skills.map((skill, index) => (
                 <span
                   key={`${skill}-${index}`}
-                  className="rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-400"
+                  className="rounded-full border border-brand-500/20 bg-brand-500/10 px-3 py-1 text-xs font-medium text-brand-400"
                 >
                   {skill}
                 </span>
@@ -284,16 +281,16 @@ export default function TechnicianDashboard() {
           return (
             <div
               key={card.label}
-              className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-dark-500 hover:shadow-lg"
+              className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm transition duration-200 hover:border-dark-500 "
             >
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-slate-400">
+                <p className="text-sm font-medium text-muted">
                   {card.label}
                 </p>
                 <Icon size={20} className={card.color} />
               </div>
 
-              <p className="mt-3 text-3xl font-bold tracking-tight text-white">
+              <p className="mt-3 text-3xl font-bold tracking-tight text-ink">
                 {card.value}
               </p>
             </div>
@@ -302,7 +299,7 @@ export default function TechnicianDashboard() {
       </div>
 
       {summary.blockedJobs > 0 && (
-        <div className="flex items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-red-400">
+        <div className="flex items-center gap-3 rounded-xl border border-error/30 bg-error/10 p-4 text-error">
           <AlertTriangle size={22} />
           <div>
             <p className="font-semibold">Blocked Jobs</p>
@@ -313,26 +310,26 @@ export default function TechnicianDashboard() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800 shadow-sm">
+      <div className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-dark-700 p-5">
           <div>
-            <h2 className="text-lg font-semibold text-white">
+            <h2 className="section-title">
               My Assigned Jobs
             </h2>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-muted">
               Jobs assigned to your technician account.
             </p>
           </div>
 
-          <span className="rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-sm font-medium text-blue-400">
+          <span className="rounded-full border border-brand-500/20 bg-brand-500/10 px-3 py-1 text-sm font-medium text-brand-400">
             {jobs.length} Jobs
           </span>
         </div>
 
         {jobs.length === 0 ? (
-          <div className="p-10 text-center text-slate-400">
+          <div className="p-10 text-center text-muted">
             <Briefcase size={32} className="mx-auto mb-3 opacity-50" />
-            <p className="font-medium text-slate-300">No jobs assigned</p>
+            <p className="font-medium text-ink-2">No jobs assigned</p>
             <p className="mt-1 text-sm">
               New assignments will appear here.
             </p>
@@ -359,10 +356,10 @@ export default function TechnicianDashboard() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="font-semibold text-white">
+                      <h3 className="card-title">
                         {job.roNumber || 'Repair Order'}
                       </h3>
-                      <p className="mt-1 text-sm text-slate-400">
+                      <p className="mt-1 text-sm text-muted">
                         {job.customer?.name || 'Customer'} {' | '}
                         {job.vehicle?.make || ''} {job.vehicle?.model || ''}
                       </p>
@@ -373,29 +370,29 @@ export default function TechnicianDashboard() {
 
                   <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                     <div>
-                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <p className="text-xs font-medium text-muted">
                         Operation
                       </p>
-                      <p className="mt-1 text-slate-200">
+                      <p className="mt-1 text-ink">
                         {job.operation || 'N/A'}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <p className="text-xs font-medium text-muted">
                         Service Bay
                       </p>
-                      <p className="mt-1 text-slate-200">
+                      <p className="mt-1 text-ink">
                         {job.assignedBay?.bayNumber || 'Not assigned'}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <p className="text-xs font-medium text-muted">
                         Scheduled Start
                       </p>
-                      <p className="mt-1 flex items-center gap-2 text-slate-200">
-                        <CalendarDays size={15} className="text-slate-500" />
+                      <p className="mt-1 flex items-center gap-2 text-ink">
+                        <CalendarDays size={15} className="text-muted" />
                         {formatDate(job.scheduledStart)}
                       </p>
                     </div>
@@ -403,7 +400,7 @@ export default function TechnicianDashboard() {
 
                   {job.requiredParts?.length > 0 && (
                     <div className="rounded-lg border border-dark-700 bg-dark-900/40 p-3">
-                      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      <p className="mb-2 text-xs font-semibold text-muted">
                         Required Parts
                       </p>
 
@@ -411,7 +408,7 @@ export default function TechnicianDashboard() {
                         {job.requiredParts.map((item, index) => (
                           <span
                             key={item._id || index}
-                            className="rounded-md border border-dark-600 bg-dark-700 px-3 py-1.5 text-xs text-slate-300"
+                            className="rounded-md border border-dark-600 bg-dark-700 px-3 py-1.5 text-xs text-ink-2"
                           >
                             {item.part?.name || item.part?.partName || 'Part'}
                             {' | '}Qty: {item.requiredQuantity}
@@ -422,7 +419,7 @@ export default function TechnicianDashboard() {
                   )}
 
                   {isBlocked && (
-                    <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-400">
+                    <div className="rounded-lg border border-error/20 bg-error/5 p-3 text-sm text-error">
                       <div className="flex items-center gap-2 font-medium">
                         <AlertTriangle size={16} />
                         Job Blocked
@@ -434,7 +431,7 @@ export default function TechnicianDashboard() {
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dark-700 pt-4">
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted">
                       Estimated completion: {formatDate(job.estimatedCompletion)}
                     </p>
 
@@ -443,11 +440,11 @@ export default function TechnicianDashboard() {
                         <button
                           onClick={() => handleJobAction(job._id, 'start')}
                           disabled={!!actionLoading || isBlocked || !!isScheduled}
-                          className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-brand-ink transition-colors hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Play size={15} />
                           {actionLoading === actionKey
-                            ? 'Starting...'
+                            ? 'Starting…'
                             : isScheduled
                               ? 'Not Yet Scheduled'
                               : 'Start Job'}
@@ -459,7 +456,7 @@ export default function TechnicianDashboard() {
                         <button
                           onClick={() => openMissingPart(job)}
                           disabled={!!actionLoading}
-                          className="flex items-center gap-2 rounded-lg border border-amber-500/40 px-4 py-2 text-sm font-medium text-amber-300 transition-colors hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="flex items-center gap-2 rounded-lg border border-warning/40 px-4 py-2 text-sm font-medium text-warning transition-colors hover:bg-warning/10 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <PackageX size={16} />
                           Report missing part
@@ -467,25 +464,25 @@ export default function TechnicianDashboard() {
                         <button
                           onClick={() => handleJobAction(job._id, 'complete')}
                           disabled={!!actionLoading}
-                          className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="flex items-center gap-2 rounded-lg bg-success px-4 py-2 text-sm font-medium text-paper-0 transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <CheckCheck size={16} />
                           {actionLoading === actionKey
-                            ? 'Completing...'
+                            ? 'Completing…'
                             : 'Complete Job'}
                         </button>
                         </div>
                       )}
 
                       {isCompleted && (
-                        <span className="flex items-center gap-2 text-sm font-medium text-emerald-400">
+                        <span className="flex items-center gap-2 text-sm font-medium text-success">
                           <CheckCircle size={17} />
                           Job Completed
                         </span>
                       )}
 
                       {!isReady && !isInProgress && !isCompleted && (
-                        <span className="text-sm text-slate-500">
+                        <span className="text-sm text-muted">
                           {job.status === 'Waiting for Parts'
                             ? 'Paused – waiting for parts'
                             : 'No action available'}
@@ -501,15 +498,15 @@ export default function TechnicianDashboard() {
       </div>
 
       {missingFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-paper-0/70 p-4">
           <form
             onSubmit={submitMissingPart}
-            className="w-full max-w-md rounded-xl border border-dark-700 bg-dark-800 p-6 shadow-2xl"
+            className="card w-full max-w-md p-6"
           >
             <div className="mb-5 flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-bold text-white">Report missing part</h2>
-                <p className="mt-1 text-xs text-slate-400">
+                <h2 className="section-title">Report missing part</h2>
+                <p className="mt-1 text-xs text-muted">
                   {missingFor.roNumber} · if it is not in stock the job is paused and
                   the office is alerted
                 </p>
@@ -517,18 +514,18 @@ export default function TechnicianDashboard() {
               <button
                 type="button"
                 onClick={() => setMissingFor(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-dark-700 hover:text-white"
+                className="rounded-lg p-1.5 text-muted hover:bg-dark-700 hover:text-ink"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <label className="mb-1 block text-sm text-slate-300">Part</label>
+            <label className="mb-1 block text-sm text-ink-2">Part</label>
             <select
               value={missingForm.part}
               onChange={(e) => setMissingForm((f) => ({ ...f, part: e.target.value }))}
               required
-              className="mb-4 w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-500"
+              className="rounded-lg border border-rule-2 bg-paper mb-4 w-full px-3 py-2.5 text-sm text-ink outline-none focus:border-warning"
             >
               <option value="">Select the missing part</option>
               {partsCatalogue.map((part) => (
@@ -538,7 +535,7 @@ export default function TechnicianDashboard() {
               ))}
             </select>
 
-            <label className="mb-1 block text-sm text-slate-300">Quantity</label>
+            <label className="mb-1 block text-sm text-ink-2">Quantity</label>
             <input
               type="number"
               min="1"
@@ -546,33 +543,33 @@ export default function TechnicianDashboard() {
               required
               value={missingForm.quantity}
               onChange={(e) => setMissingForm((f) => ({ ...f, quantity: e.target.value }))}
-              className="mb-4 w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-500"
+              className="rounded-lg border border-rule-2 bg-paper mb-4 w-full px-3 py-2.5 text-sm text-ink outline-none focus:border-warning"
             />
 
-            <label className="mb-1 block text-sm text-slate-300">Note (optional)</label>
+            <label className="mb-1 block text-sm text-ink-2">Note (optional)</label>
             <input
               type="text"
               maxLength={300}
               placeholder="e.g. Rear caliper seized, needs replacing"
               value={missingForm.note}
               onChange={(e) => setMissingForm((f) => ({ ...f, note: e.target.value }))}
-              className="mb-6 w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-500"
+              className="rounded-lg border border-rule-2 bg-paper mb-6 w-full px-3 py-2.5 text-sm text-ink outline-none focus:border-warning"
             />
 
             <div className="flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setMissingFor(null)}
-                className="rounded-lg border border-dark-600 px-4 py-2 text-sm text-slate-300 hover:bg-dark-700"
+                className="rounded-lg border border-dark-600 px-4 py-2 text-sm text-ink-2 hover:bg-dark-700"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={reporting || !missingForm.part}
-                className="rounded-lg bg-amber-500 px-5 py-2 text-sm font-semibold text-dark-900 hover:bg-amber-400 disabled:opacity-50"
+                className="rounded-lg bg-warning px-5 py-2 text-sm font-semibold text-dark-900 hover:bg-warning/90 disabled:opacity-50"
               >
-                {reporting ? 'Reporting...' : 'Report part'}
+                {reporting ? 'Reporting…' : 'Report part'}
               </button>
             </div>
           </form>

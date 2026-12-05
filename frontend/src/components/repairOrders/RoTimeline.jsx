@@ -7,16 +7,16 @@ import api from '../../services/api';
 import useAutoRefresh from '../../hooks/useAutoRefresh';
 
 const DOTS = {
-  order: 'bg-slate-400',
-  stall: 'bg-red-500',
-  resolved: 'bg-emerald-500',
+  order: 'bg-muted',
+  stall: 'bg-error',
+  resolved: 'bg-success',
   agent: 'bg-blue-500',
-  approved: 'bg-emerald-500',
-  rejected: 'bg-red-400',
-  parts: 'bg-amber-400',
-  schedule: 'bg-[#00C3B4]',
-  job: 'bg-[#00C3B4]',
-  done: 'bg-emerald-500',
+  approved: 'bg-success',
+  rejected: 'bg-error',
+  parts: 'bg-warning',
+  schedule: 'bg-brand-500',
+  job: 'bg-brand-500',
+  done: 'bg-success',
 };
 
 const formatWhen = (value) =>
@@ -40,23 +40,23 @@ function TimelineEvent({ event, last }) {
   return (
     <li className="relative flex gap-3 pb-4">
       {!last && <span className="absolute left-[5px] top-4 h-full w-px bg-dark-600" />}
-      <span className={`relative mt-1.5 h-3 w-3 shrink-0 rounded-full ${DOTS[event.kind] || 'bg-slate-500'}`} />
+      <span className={`relative mt-1.5 h-3 w-3 shrink-0 rounded-full ${DOTS[event.kind] || 'bg-muted'}`} />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <p className="text-sm font-medium text-slate-100">{event.title}</p>
-          <p className="text-xs tabular-nums text-slate-500">{formatWhen(event.at)}</p>
+          <p className="text-sm font-medium text-ink">{event.title}</p>
+          <p className="text-xs tabular-nums text-muted">{formatWhen(event.at)}</p>
         </div>
 
         {(event.detail || extra.length > 0) && (
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-0.5 text-xs text-muted">
             {[event.detail, ...extra].filter(Boolean).join(' · ')}
           </p>
         )}
-        {event.actor && <p className="mt-0.5 text-xs text-slate-500">by {event.actor}</p>}
+        {event.actor && <p className="mt-0.5 text-xs text-muted">by {event.actor}</p>}
 
         {event.warnings?.length > 0 && (
-          <p className="mt-1 flex items-center gap-1 text-xs text-amber-300">
+          <p className="mt-1 flex items-center gap-1 text-xs text-warning">
             <AlertTriangle size={12} /> {event.warnings.join(' · ')}
           </p>
         )}
@@ -66,7 +66,7 @@ function TimelineEvent({ event, last }) {
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
-              className="flex items-center gap-1 text-xs font-medium text-blue-400 hover:text-blue-300"
+              className="flex items-center gap-1 text-xs font-medium text-brand-400 hover:text-brand-300"
             >
               {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               Show how the agent decided ({event.trace.length} steps)
@@ -74,10 +74,10 @@ function TimelineEvent({ event, last }) {
             {open && (
               <ol className="mt-1.5 space-y-1 rounded-md border border-dark-700 bg-dark-900/60 p-2">
                 {event.trace.map((step, index) => (
-                  <li key={index} className="text-xs text-slate-400">
-                    <span className="font-mono text-slate-500">{index + 1}. {step.tool}</span>
-                    {step.summary ? ` — ${step.summary}` : ''}
-                    {step.ms != null ? <span className="text-slate-600"> ({step.ms} ms)</span> : null}
+                  <li key={index} className="text-xs text-muted">
+                    <span className="font-mono text-muted">{index + 1}. {step.tool}</span>
+                    {step.summary ? `: ${step.summary}` : ''}
+                    {step.ms != null ? <span className="text-muted-2"> ({step.ms} ms)</span> : null}
                   </li>
                 ))}
               </ol>
@@ -111,8 +111,8 @@ export default function RoTimeline({ repairOrderId }) {
 
   useAutoRefresh(load);
 
-  if (error) return <p className="text-sm text-red-400">{error}</p>;
-  if (!events) return <p className="text-sm text-slate-500">Loading timeline...</p>;
+  if (error) return <p className="text-sm text-error">{error}</p>;
+  if (!events) return <p className="text-sm text-muted">Loading timeline…</p>;
 
   return (
     <ol className="pt-1">
