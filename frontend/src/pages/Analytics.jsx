@@ -174,7 +174,7 @@ const Analytics = () => {
       <LiveKpiTiles />
 
       {/* KPI CARDS */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="Total Repair Orders"
           value={repairOrders.length}

@@ -357,7 +357,7 @@ export default function Receiving() {
         <VendorSlipStory story={slipStory} onClose={() => setSlipStory(null)} />
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (
@@ -508,7 +508,7 @@ export default function Receiving() {
 
       {tab === 'history' && (
         <div className="card overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="rtable w-full text-left text-sm">
             <thead className="border-b border-dark-700 text-xs text-muted">
               <tr>
                 <th className="px-4 py-3">Received</th>

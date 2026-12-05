@@ -264,7 +264,7 @@ export default function Dashboard() {
 
       {/* KPI Cards */}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="stat-grid grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-4">
 
         <StatCard
           title="Active Repair Orders"
@@ -450,7 +450,7 @@ export default function Dashboard() {
 
           <div className="overflow-x-auto">
 
-            <table className="w-full text-sm text-left">
+            <table className="rtable w-full text-sm text-left">
 
               <thead className="text-ink-2 bg-dark-900/80 text-xs ">
                 <tr>
@@ -727,7 +727,7 @@ export default function Dashboard() {
 
       {/* System Summary */}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="stat-grid grid grid-cols-2 sm:grid-cols-3 gap-4">
 
         <div className="bg-dark-800 border border-dark-700 rounded-xl p-5
           shadow-sm transition-colors duration-200 hover:border-dark-500">

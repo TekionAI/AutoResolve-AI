@@ -412,7 +412,7 @@ export default function RepairOrders() {
 
       {/* Summary Cards */}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-3">
 
         <div className="rounded-xl border border-brand-500/30 bg-dark-800
           p-5 shadow-sm transition duration-200 hover:border-brand-500/60
