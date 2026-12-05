@@ -10,16 +10,76 @@
 ---
 
 ## Table of Contents
-1. [Architecture overview](#architecture-overview)
-2. [Folder & file structure](#folder--file-structure)
-3. [Prerequisites](#prerequisites)
-4. [Environment variables](#environment-variables)
-5. [Run locally with Docker Compose](#run-locally-with-docker-compose)
-6. [Run services individually](#run-services-individually)
-7. [Seed the database](#seed-the-database)
-8. [Roles & demo credentials](#roles--demo-credentials)
-9. [Key API routes](#key-api-routes)
-10. [CI / CD](#ci--cd)
+1. [Tech stack](#tech-stack)
+2. [Architecture overview](#architecture-overview)
+3. [Folder & file structure](#folder--file-structure)
+4. [Prerequisites](#prerequisites)
+5. [Environment variables](#environment-variables)
+6. [Run locally with Docker Compose](#run-locally-with-docker-compose)
+7. [Run services individually](#run-services-individually)
+8. [Seed the database](#seed-the-database)
+9. [Roles & demo credentials](#roles--demo-credentials)
+10. [Key API routes](#key-api-routes)
+11. [CI / CD](#ci--cd)
+
+---
+
+## Tech stack
+
+### Frontend
+| Technology | Purpose |
+|------------|---------|
+| **React 18** | UI component framework |
+| **Vite** | Build tool & dev server (HMR) |
+| **Tailwind CSS** | Utility-first styling |
+| **React Router v6** | Client-side routing |
+| **Socket.IO Client** | Real-time updates (live Gantt, KPI tiles) |
+| **Axios** | HTTP API client |
+| **Recharts** | Analytics charts (bay utilisation, parts trends) |
+| **React Context API** | Auth, socket, and data-refresh state |
+| **Nginx** | Static file server for production Docker image |
+| **PWA (service worker)** | Offline shell + installable app |
+
+### Backend
+| Technology | Purpose |
+|------------|---------|
+| **Node.js 20 LTS** | JavaScript runtime |
+| **Express 5** | HTTP server & routing |
+| **MongoDB Atlas** | Primary database (replica set required) |
+| **Mongoose** | ODM — schema definitions & change streams |
+| **Socket.IO** | Real-time bi-directional events |
+| **JWT (httpOnly cookies)** | Stateless authentication |
+| **bcryptjs** | Password hashing |
+| **Brevo (Sendinblue)** | Transactional email (customer status updates) |
+| **node-cron** | Scheduled stall-watcher polling |
+| **Joi / express-validator** | Request validation |
+| **Jest + Supertest** | 216 unit & integration tests |
+
+### AI Service
+| Technology | Purpose |
+|------------|---------|
+| **Python 3.11** | AI service runtime |
+| **FastAPI** | REST API for `/recommend`, `/source`, `/health` endpoints |
+| **LangGraph** | ReAct agent orchestration (stateful graph execution) |
+| **LangChain** | LLM tool-use abstraction layer |
+| **Google Gemini** | Primary LLM (Flash 1.5 / Pro) |
+| **OpenAI GPT-4o** | Optional secondary LLM provider |
+| **Anthropic Claude** | Optional tertiary LLM provider |
+| **Google OR-Tools (CP-SAT)** | Constraint-satisfaction bay scheduler / day planner |
+| **Motor** | Async MongoDB driver (read-only agent access) |
+| **Pydantic v2** | Request/response schema validation |
+| **Uvicorn** | ASGI server |
+| **pytest** | 140 unit tests (agent tools, graph nodes, guardrails) |
+
+### Infrastructure & DevOps
+| Technology | Purpose |
+|------------|---------|
+| **Docker + Docker Compose** | Local multi-service orchestration |
+| **Render** | Cloud hosting (three separate web services) |
+| **GitHub Actions** | CI/CD — lint → test → auto-deploy on push to `main` |
+| **ESLint** | JavaScript/JSX linting (frontend) |
+| **Flake8** | Python linting (ai-service) |
+| **HMAC-SHA256** | Tekion ARC webhook signature verification |
 
 ---
 
