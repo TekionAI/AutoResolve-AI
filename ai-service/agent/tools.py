@@ -453,6 +453,12 @@ class AgentTools:
                 "priority": r.get("priority", "Medium"),
                 "createdAt": r.get("createdAt"),
                 "customerName": (r.get("customer") or {}).get("name"),
+                # #72: what the feasibility check needs
+                "operations": [
+                    {"name": op.get("name"), "estimatedDuration": op.get("estimatedDuration", 0)}
+                    for op in r.get("operations", [])
+                ],
+                "assignedTechnicianId": _sid(r.get("assignedTechnician")),
             }
             for r in rows
         ]

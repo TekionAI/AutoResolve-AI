@@ -71,9 +71,11 @@ const computeShortage = async (repairOrder, item, ignoreIncomingStockIds = []) =
 // repairOrder must have requiredParts.part populated.
 // ignoreIncomingStockIds: deliveries not to count as "on order" (task #21:
 // a delayed delivery, so the plan looks for a faster alternative).
+// replanContext (#63): why this plan was made again (a vendor delay), shown
+// on the recommendation; null for an ordinary plan, which also clears it.
 const generateRecommendationsForRepairOrder = async (
   repairOrder,
-  { ignoreIncomingStockIds = [], trigger = null } = {}
+  { ignoreIncomingStockIds = [], trigger = null, replanContext = null } = {}
 ) => {
   // #24: with AGENT_ENABLED=true the LangGraph agent builds the plan. If it
   // is off, down or slow, the formula below runs instead, so the demo never
@@ -89,6 +91,7 @@ const generateRecommendationsForRepairOrder = async (
           (ignoreIncomingStockIds.length > 0 ? "eta_slip" : "manual"),
         shortageFor: (item) =>
           computeShortage(repairOrder, item, ignoreIncomingStockIds),
+        replanContext,
       });
     } catch (error) {
       console.warn(
@@ -275,6 +278,7 @@ const generateRecommendationsForRepairOrder = async (
       agent: { trace: [] },
       customerMessage: {},
       alternatePart: {},
+      replanContext, // #63
       // The formula plans no booking. Clear any slot left by an earlier agent
       // plan, or the page shows an old (even past) return slot.
       proposedSchedule: {

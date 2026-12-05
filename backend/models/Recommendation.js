@@ -253,6 +253,25 @@ const recommendationSchema = new mongoose.Schema(
       enum: ["formula", "agent"],
       default: "formula",
     },
+    // #63: this plan was made again because a supplier delayed a delivery.
+    // Shown as "Re-planned after a vendor delay" in the Decision Centre.
+    replanContext: {
+      type: new mongoose.Schema(
+        {
+          trigger: { type: String, default: "eta_slip" },
+          incomingStock: { type: mongoose.Schema.Types.ObjectId, ref: "IncomingStock", default: null },
+          sourceName: { type: String, default: null },
+          partName: { type: String, default: null },
+          quantity: { type: Number, default: null },
+          previousEta: { type: Date, default: null },
+          newEta: { type: Date, default: null },
+          reason: { type: String, default: "" },
+          at: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     // #24: the agent's reasoning, shown in the Decision Centre
     agent: {
       mode: { type: String, enum: ["llm", "rules", null], default: null },

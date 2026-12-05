@@ -21,7 +21,7 @@ import { toast } from 'react-toastify';
 
 // #24 / #31: what the LangGraph agent decided and why, for one recommendation.
 
-const TOOL_LABELS = {
+export const TOOL_LABELS = {
   load_repair_order: 'Read the repair order',
   check_local_stock: 'Checked our stock',
   check_sister_stores: 'Checked sister stores',

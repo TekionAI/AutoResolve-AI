@@ -448,8 +448,22 @@ const respondToDeliverySlip = async ({
     });
   }
 
+  // #63: every new plan remembers the delay that caused it
+  const replanContext = {
+    trigger: "eta_slip",
+    incomingStock: incoming._id,
+    sourceName: source || null,
+    partName,
+    quantity: incoming.outstandingQuantity ?? null,
+    previousEta: previousEta || null,
+    newEta,
+    reason,
+    at: now,
+  };
   const plans = await generateRecommendationsForRepairOrder(repairOrder, {
     ignoreIncomingStockIds: [incoming._id],
+    trigger: "eta_slip",
+    replanContext,
   });
 
   if (plans.length) {
@@ -484,6 +498,66 @@ const respondToDeliverySlip = async ({
     plansGenerated: plans.length,
     alternativeHours,
     summary: `ETA updated to ${formatEta(newEta)}. ${advice}`,
+    // #63: the three steps the Receiving page shows
+    story: buildSlipStory({ replanContext, repairOrder, plans, faster, alternativeHours, now }),
+  };
+};
+
+// #63 (pure, unit tested): what happened after a supplier delay, as three
+// steps the UI can show: the delay, the re-plan, and the new recommendation.
+const buildSlipStory = ({ replanContext, repairOrder, plans = [], faster, alternativeHours, now = new Date() }) => {
+  const ctx = replanContext || {};
+  const plannedBy = plans.some((p) => p.generatedBy === "agent") ? "agent" : "formula";
+  const fallbackReason = plans.find((p) => p.fallbackReason)?.fallbackReason || null;
+  const lateMinutes =
+    ctx.previousEta && ctx.newEta
+      ? Math.max(0, minutesBetween(ctx.previousEta, ctx.newEta))
+      : null;
+  const newPlanAt =
+    alternativeHours !== null && alternativeHours !== undefined
+      ? new Date(now.getTime() + alternativeHours * HOUR_MS)
+      : null;
+
+  return {
+    roNumber: repairOrder?.roNumber || null,
+    repairOrderId: repairOrder?._id || null,
+    delay: {
+      sourceName: ctx.sourceName || null,
+      partName: ctx.partName || null,
+      quantity: ctx.quantity ?? null,
+      previousEta: ctx.previousEta || null,
+      newEta: ctx.newEta || null,
+      lateBy: lateMinutes !== null ? formatDuration(Math.max(1, lateMinutes)) : null,
+      reason: ctx.reason || "",
+    },
+    replan: {
+      plannedBy,
+      mode: plans.find((p) => p.agent?.mode)?.agent?.mode || null,
+      fallbackReason,
+      steps: (plans.find((p) => p.agent?.trace?.length)?.agent?.trace || [])
+        .slice(0, 8)
+        .map((t) => ({ tool: t.tool, summary: t.summary })),
+    },
+    recommendations: plans.map((p) => ({
+      id: p._id,
+      status: p.status,
+      sources: (p.proposedSources || []).map((src) => ({
+        name: src.sourceName || src.sourceType,
+        quantity: src.quantity,
+        etaHours: src.estimatedDeliveryHours,
+        cost: src.estimatedCost,
+      })),
+      alternatePart: p.alternatePart?.name || null,
+    })),
+    outcome: {
+      faster: Boolean(faster),
+      newPlanAt,
+      // how much sooner the job can restart than with the delayed delivery
+      savedBy:
+        faster && newPlanAt && ctx.newEta
+          ? formatDuration(Math.max(1, minutesBetween(newPlanAt, ctx.newEta)))
+          : null,
+    },
   };
 };
 
@@ -554,6 +628,7 @@ const stopStallWatcher = () => {
 };
 
 module.exports = {
+  buildSlipStory,
   readConfig,
   computeNewEta,
   formatEta,
