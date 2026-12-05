@@ -148,10 +148,6 @@ const notifyCustomerOfEtaChange = async ({
     { $push: { customerUpdates: { $each: [update], $slice: -MAX_UPDATES } } }
   );
 
-  console.log(
-    `Customer update for ${repairOrder.roNumber} (SMS simulated, to ${update.to || "no phone"}): ${text}`
-  );
-
   // #49: hand the drafted message to Tekion ARC, which owns customer contact
   await emitArcEvent("customer.update_drafted", {
     dealershipId: repairOrder.dealership?._id || repairOrder.dealership,

@@ -124,7 +124,6 @@ export default function RepairOrders() {
       setDealerships(getArray(dealershipRes));
       setParts(getArray(partRes));
     } catch (error) {
-      console.error(error);
       toast.error(
         error.response?.data?.message ||
         'Failed to load repair order information'
@@ -213,7 +212,6 @@ export default function RepairOrders() {
       await loadData();
       notifyDataChanged();
     } catch (error) {
-      console.error('Create RO error:', error);
       toast.error(
         error.response?.data?.message ||
         'Failed to create repair order'
