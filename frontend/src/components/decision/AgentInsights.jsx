@@ -56,10 +56,10 @@ export function GuardrailsCard({ rec }) {
   const warnings = (g.violations || []).filter((v) => v.severity === 'warn');
   const failing = (g.violations || []).filter((v) => v.severity === 'block');
   const tone = failing.length
-    ? 'border-red-500/30 bg-red-500/5'
+    ? 'border-error/30 bg-error/5'
     : fixes.length
-      ? 'border-amber-500/30 bg-amber-500/5'
-      : 'border-emerald-500/20 bg-emerald-500/5';
+      ? 'border-warning/30 bg-warning/5'
+      : 'border-success/20 bg-success/5';
 
   const headline = failing.length
     ? `${failing.length} check(s) failing: review this plan by hand`
@@ -74,24 +74,24 @@ export function GuardrailsCard({ rec }) {
         onClick={() => setOpen((value) => !value)}
         className="flex w-full items-center justify-between gap-3 p-4 text-left"
       >
-        <span className="flex items-center gap-2 text-sm font-semibold text-white">
+        <span className="flex items-center gap-2 text-sm font-semibold text-ink">
           {failing.length ? (
-            <ShieldAlert size={16} className="text-red-400" />
+            <ShieldAlert size={16} className="text-error" />
           ) : (
-            <ShieldCheck size={16} className={fixes.length ? 'text-amber-400' : 'text-emerald-400'} />
+            <ShieldCheck size={16} className={fixes.length ? 'text-warning' : 'text-success'} />
           )}
           Guardrails
-          <span className="font-normal text-slate-400">· {headline}</span>
+          <span className="font-normal text-muted">· {headline}</span>
         </span>
         <ChevronDown
           size={18}
-          className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`text-muted transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
       {open && (
         <div className="space-y-3 border-t border-dark-700 p-4 text-sm">
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-muted">
             Every plan is checked against what the tools found: only real sources, never more
             than they have or than is short, real prices, a return slot after the parts arrive,
             a warranty-safe alternate, no prices or supplier names in the customer SMS, and no
@@ -99,21 +99,21 @@ export function GuardrailsCard({ rec }) {
           </p>
           {caught.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-400">Caught</p>
+              <p className="mb-1 text-xs font-semibold text-warning">Caught</p>
               <ul className="space-y-1">
                 {caught.map((v, i) => (
-                  <li key={i} className="text-slate-300">• {v.message}</li>
+                  <li key={i} className="text-ink-2">• {v.message}</li>
                 ))}
               </ul>
             </div>
           )}
           {fixes.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-400">Fixed by</p>
+              <p className="mb-1 text-xs font-semibold text-success">Fixed by</p>
               <ul className="space-y-1">
                 {fixes.map((f) => (
-                  <li key={f} className="flex items-center gap-2 text-slate-300">
-                    <Wrench size={13} className="text-slate-500" /> {FIX_LABELS[f] || f}
+                  <li key={f} className="flex items-center gap-2 text-ink-2">
+                    <Wrench size={13} className="text-muted" /> {FIX_LABELS[f] || f}
                   </li>
                 ))}
               </ul>
@@ -122,7 +122,7 @@ export function GuardrailsCard({ rec }) {
           {[...failing, ...warnings].length > 0 && (
             <ul className="space-y-1">
               {[...failing, ...warnings].map((v, i) => (
-                <li key={i} className={v.severity === 'block' ? 'text-red-300' : 'text-amber-300'}>
+                <li key={i} className={v.severity === 'block' ? 'text-error' : 'text-warning'}>
                   • {v.message}
                 </li>
               ))}
@@ -141,7 +141,7 @@ export function LearnedNotes({ option }) {
   return (
     <ul className="mt-2 space-y-1">
       {notes.map((note, i) => (
-        <li key={i} className="flex items-start gap-1.5 text-xs text-amber-300/90">
+        <li key={i} className="flex items-start gap-1.5 text-xs text-warning/90">
           <Lightbulb size={12} className="mt-0.5 shrink-0" />
           <span>{note}</span>
         </li>
@@ -171,12 +171,12 @@ export function AgentBadge({ rec }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="flex items-center gap-1.5 rounded-full bg-[#00C3B4]/10 px-3 py-1 text-xs font-semibold text-[#00C3B4]">
+      <span className="flex items-center gap-1.5 rounded-full bg-brand-500/10 px-3 py-1 text-xs font-semibold text-brand-500">
         <Sparkles size={13} />
         AI agent {rec.agent?.mode === 'llm' ? '· Gemini' : '· rules'}
       </span>
       {confidence != null && (
-        <span className="rounded-full bg-dark-700 px-3 py-1 text-xs font-medium text-slate-300">
+        <span className="rounded-full bg-dark-700 px-3 py-1 text-xs font-medium text-ink-2">
           {Math.round(confidence * 100)}% confident
         </span>
       )}
@@ -190,19 +190,19 @@ export function AlternatePartCard({ rec }) {
   const safe = alt.warrantySafe;
 
   return (
-    <div className="rounded-xl border border-[#00C3B4]/25 bg-[#00C3B4]/5 p-5">
+    <div className="rounded-xl border border-brand-500/25 bg-brand-500/5 p-5">
       <div className="mb-2 flex items-center gap-2">
-        <Repeat size={18} className="text-[#00C3B4]" />
-        <h3 className="font-semibold text-white">Use an alternate part from our shelf</h3>
+        <Repeat size={18} className="text-brand-500" />
+        <h3 className="card-title">Use an alternate part from our shelf</h3>
       </div>
-      <p className="text-sm text-slate-300">
-        <span className="font-semibold text-white">{alt.name}</span>
+      <p className="text-sm text-ink-2">
+        <span className="font-semibold text-ink">{alt.name}</span>
         {alt.partNumber ? ` (${alt.partNumber})` : ''} · {alt.relation || 'Equivalent'} ·{' '}
         {alt.quantity} unit(s)
       </p>
       <p
         className={`mt-3 flex items-center gap-2 text-xs font-medium ${
-          safe ? 'text-emerald-400' : 'text-amber-400'
+          safe ? 'text-success' : 'text-warning'
         }`}
       >
         {safe ? <ShieldCheck size={15} /> : <ShieldAlert size={15} />}
@@ -210,7 +210,7 @@ export function AlternatePartCard({ rec }) {
           ? 'Warranty-safe: approved by the manufacturer'
           : 'Not warranty-safe: check with the customer before fitting'}
       </p>
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-muted">
         Applying swaps the part on the repair order and reserves it from stock. Nothing is ordered.
       </p>
     </div>
@@ -235,29 +235,29 @@ export function ScheduleCard({ rec }) {
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {slot?.proposedStart && (
         <div className="rounded-xl border border-dark-700 bg-dark-900/70 p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
-            <CalendarClock size={16} className="text-blue-400" />
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">
+            <CalendarClock size={16} className="text-brand-400" />
             Return slot
           </div>
-          <p className="text-sm text-slate-300">{formatSlot(slot.proposedStart)}</p>
+          <p className="text-sm text-ink-2">{formatSlot(slot.proposedStart)}</p>
           {(techName || bayNumber) && (
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted">
               {techName ? `with ${techName}` : ''}
               {techName && bayNumber ? ' · ' : ''}
               {bayNumber ? `bay ${bayNumber}` : ''}
             </p>
           )}
-          {slot.note && <p className="mt-1 text-xs text-slate-500">{slot.note}</p>}
+          {slot.note && <p className="mt-1 text-xs text-muted">{slot.note}</p>}
         </div>
       )}
 
       {pull && (
         <div className="rounded-xl border border-dark-700 bg-dark-900/70 p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
-            <ArrowUpRight size={16} className="text-emerald-400" />
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">
+            <ArrowUpRight size={16} className="text-success" />
             Pull forward meanwhile
           </div>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-ink-2">
             {pullNumber || 'A ready job'} can use the bay while this one waits for parts.
           </p>
         </div>
@@ -280,16 +280,16 @@ export function AgentSteps({ rec }) {
         onClick={() => setOpen((value) => !value)}
         className="flex w-full items-center justify-between gap-3 p-4 text-left"
       >
-        <span className="flex items-center gap-2 text-sm font-semibold text-white">
-          <ListChecks size={16} className="text-[#00C3B4]" />
+        <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <ListChecks size={16} className="text-brand-500" />
           How the agent got here
-          <span className="font-normal text-slate-400">
-            · {trace.length} steps · {(totalMs / 1000).toFixed(1)}s
+          <span className="font-normal text-muted">
+            ({trace.length} steps, {(totalMs / 1000).toFixed(1)}s)
           </span>
         </span>
         <ChevronDown
           size={18}
-          className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`text-muted transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
@@ -297,19 +297,19 @@ export function AgentSteps({ rec }) {
         <ol className="space-y-3 border-t border-dark-700 p-4">
           {trace.map((step) => (
             <li key={step.step} className="flex gap-3">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#00C3B4]/10 text-xs font-semibold text-[#00C3B4]">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-xs font-semibold text-brand-500">
                 {step.step}
               </span>
               <div>
-                <p className="text-sm font-medium text-white">
+                <p className="text-sm font-medium text-ink">
                   {TOOL_LABELS[step.tool] || step.tool}
                 </p>
-                <p className="text-xs text-slate-400">{step.summary}</p>
+                <p className="text-xs text-muted">{step.summary}</p>
               </div>
             </li>
           ))}
           {rec.agent?.note && (
-            <li className="text-xs text-amber-400">Note: {rec.agent.note}</li>
+            <li className="text-xs text-warning">Note: {rec.agent.note}</li>
           )}
         </ol>
       )}
@@ -335,29 +335,29 @@ export function SmsPreviewCard({ rec }) {
     <div className="rounded-xl border border-dark-700 bg-dark-900/70 p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <MessageSquare size={18} className="text-blue-400" />
-          <h3 className="font-semibold text-white">Customer update</h3>
-          <span className="rounded-md bg-dark-700 px-2 py-0.5 text-[11px] text-slate-400">
+          <MessageSquare size={18} className="text-brand-400" />
+          <h3 className="card-title">Customer update</h3>
+          <span className="rounded-md bg-dark-700 px-2 py-0.5 text-[11px] text-muted">
             Preview · not sent
           </span>
         </div>
         <button
           type="button"
           onClick={copy}
-          className="flex items-center gap-1.5 rounded-lg border border-dark-600 px-3 py-1.5 text-xs text-slate-300 hover:bg-dark-700"
+          className="flex items-center gap-1.5 rounded-lg border border-dark-600 px-3 py-1.5 text-xs text-ink-2 hover:bg-dark-700"
         >
           <Copy size={14} />
           Copy
         </button>
       </div>
 
-      <p className="mb-2 text-xs text-slate-500">
+      <p className="mb-2 text-xs text-muted">
         To {message.to || 'customer'} · {String(message.channel || 'sms').toUpperCase()}
       </p>
-      <div className="max-w-md rounded-2xl rounded-tl-sm bg-blue-600/90 px-4 py-3 text-sm leading-6 text-white">
+      <div className="max-w-md rounded-2xl rounded-tl-sm bg-brand-600/90 px-4 py-3 text-sm leading-6 text-ink">
         {message.text}
       </div>
-      <p className="mt-2 text-xs text-slate-500">{message.text.length} characters</p>
+      <p className="mt-2 text-xs text-muted">{message.text.length} characters</p>
     </div>
   );
 }
@@ -379,24 +379,24 @@ export function CostComparisonCard({ rec }) {
   return (
     <div className="rounded-xl border border-dark-700 bg-dark-900/70 p-5">
       <div className="mb-3 flex items-center gap-2">
-        <IndianRupee size={18} className="text-emerald-400" />
-        <h3 className="font-semibold text-white">Rush cost vs idle bay</h3>
+        <IndianRupee size={18} className="text-success" />
+        <h3 className="card-title">Rush cost vs idle bay</h3>
       </div>
-      <p className="text-sm font-medium text-slate-200">{cc.summary}</p>
+      <p className="text-sm font-medium text-ink">{cc.summary}</p>
 
       <div className="mt-4 grid grid-cols-3 gap-2">
         {rows.map(([label, plan]) => (
           <div key={label} className="rounded-lg bg-dark-800 p-3">
-            <p className="text-xs text-slate-400">{label}</p>
-            <p className="mt-1 text-sm font-semibold text-white">{rupees(plan.cost)}</p>
-            <p className="text-xs text-slate-400">parts in {plan.etaHours}h</p>
+            <p className="text-xs text-muted">{label}</p>
+            <p className="mt-1 text-sm font-semibold text-ink">{rupees(plan.cost)}</p>
+            <p className="text-xs text-muted">parts in {plan.etaHours}h</p>
             {plan.co2Kg != null && (
-              <p className="text-xs text-emerald-400/80">~{plan.co2Kg} kg CO₂</p>
+              <p className="text-xs text-success/80">~{plan.co2Kg} kg CO₂</p>
             )}
           </div>
         ))}
       </div>
-      <p className="mt-3 text-xs text-slate-500">
+      <p className="mt-3 text-xs text-muted">
         Idle bay valued at {rupees(cc.labourRatePerHour)} per hour (dealership labour rate).
         {cc.priority && cc.priority !== 'balanced' && (
           <> Manager priority: {cc.priority === 'fastest' ? 'Fastest' : 'Cheapest'}.</>
@@ -410,11 +410,11 @@ export function CostComparisonCard({ rec }) {
 export function FallbackBanner({ rec }) {
   if (rec.generatedBy === 'agent' || !rec.fallbackReason) return null;
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-      <CloudOff size={18} className="mt-0.5 shrink-0 text-amber-400" />
+    <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
+      <CloudOff size={18} className="mt-0.5 shrink-0 text-warning" />
       <div className="text-sm">
-        <p className="font-semibold text-amber-300">Planned without the AI</p>
-        <p className="mt-0.5 text-slate-300">
+        <p className="font-semibold text-warning">Planned without the AI</p>
+        <p className="mt-0.5 text-ink-2">
           {rec.fallbackReason}. Stock, prices and delivery times are still live, and
           approving and applying work exactly the same. Generate again once the AI is back
           for the agent&apos;s full plan (return slot, customer SMS, guardrails).
@@ -429,7 +429,7 @@ export function Co2Note({ rec }) {
   if (rec.co2Kg == null) return null;
   return (
     <span
-      className="flex items-center gap-1.5 text-emerald-400/90"
+      className="flex items-center gap-1.5 text-success/90"
       title="Estimate: one round trip by a small diesel van per source, 0.25 kg CO₂ per km"
     >
       <Leaf size={15} />
@@ -444,12 +444,12 @@ export function ReliabilityWarnings({ rec }) {
   if (warnings.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-300">
+    <div className="rounded-xl border border-warning/30 bg-warning/5 p-4">
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-warning">
         <AlertTriangle size={16} />
         Stock that may not exist
       </div>
-      <ul className="space-y-1 text-sm text-slate-300">
+      <ul className="space-y-1 text-sm text-ink-2">
         {warnings.map((warning) => (
           <li key={warning}>{warning}</li>
         ))}

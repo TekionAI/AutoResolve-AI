@@ -1,10 +1,10 @@
 // Task #61: scan a part's barcode or QR code to fill the receive form.
 // Three ways in, same result:
-//   - camera: the browser's own BarcodeDetector where it exists (Chrome on
-//     Android / Mac), otherwise ZXing (@zxing/browser), loaded only when
-//     the camera is opened
-//   - a USB / Bluetooth handheld scanner: it types the code and Enter
-//   - typing the code
+// - camera: the browser's own BarcodeDetector where it exists (Chrome on
+// Android / Mac), otherwise ZXing (@zxing/browser), loaded only when
+// the camera is opened
+// - a USB / Bluetooth handheld scanner: it types the code and Enter
+// - typing the code
 import React, { useEffect, useRef, useState } from 'react';
 import { ScanLine, Camera, X } from 'lucide-react';
 
@@ -113,24 +113,24 @@ function CameraScanner({ onCode, onClose }) {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-xl border border-dark-700 bg-dark-800 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-paper-0/70 p-4">
+      <div className="card w-full max-w-md p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 font-semibold text-white">
-            <Camera size={18} className="text-[#00C3B4]" /> Point the camera at the label
+          <h2 className="section-title flex items-center gap-2">
+            <Camera size={18} className="text-brand-500" /> Point the camera at the label
           </h2>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close">
+          <button type="button" onClick={onClose} className="text-muted hover:text-ink" aria-label="Close">
             <X size={18} />
           </button>
         </div>
-        <div className="relative overflow-hidden rounded-lg bg-black">
+        <div className="relative overflow-hidden rounded-lg bg-paper-0">
           <video ref={videoRef} className="aspect-video w-full object-cover" muted playsInline />
-          <div className="pointer-events-none absolute inset-x-10 top-1/2 h-0.5 -translate-y-1/2 animate-pulse bg-[#00C3B4]/80" />
+          <div className="pointer-events-none absolute inset-x-10 top-1/2 h-0.5 -translate-y-1/2 animate-pulse bg-brand-500/80" />
         </div>
         {error ? (
-          <p className="mt-3 text-sm text-red-300">{error}</p>
+          <p className="mt-3 text-sm text-error">{error}</p>
         ) : (
-          <p className="mt-3 text-xs text-slate-500">
+          <p className="mt-3 text-xs text-muted">
             QR or barcode with the part number. {engine && `Scanner: ${engine}.`}
           </p>
         )}
@@ -158,7 +158,7 @@ export default function ScanToReceive({ onScan }) {
   };
 
   return (
-    <div className="rounded-xl border border-[#00C3B4]/30 bg-[#00C3B4]/5 p-4">
+    <div className="rounded-xl border border-brand-500/30 bg-brand-500/5 p-4">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -166,15 +166,15 @@ export default function ScanToReceive({ onScan }) {
         }}
         className="flex flex-wrap items-center gap-3"
       >
-        <ScanLine className="text-[#00C3B4]" size={22} />
+        <ScanLine className="text-brand-500" size={22} />
         <div className="min-w-[14rem] flex-1">
-          <p className="text-sm font-semibold text-white">Scan to receive</p>
+          <p className="text-sm font-semibold text-ink">Scan to receive</p>
           <input
             ref={inputRef}
             value={code}
             onChange={(event) => setCode(event.target.value)}
             placeholder="Scan a label with a handheld scanner, or type a part number (e.g. DEMO-BRK-PAD*4)"
-            className="mt-1 w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-white outline-none focus:border-[#00C3B4]"
+            className="mt-1 w-full rounded-lg border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-ink outline-none focus:border-brand-500"
             autoComplete="off"
             spellCheck={false}
           />
@@ -182,14 +182,14 @@ export default function ScanToReceive({ onScan }) {
         <button
           type="submit"
           disabled={!code.trim()}
-          className="rounded-lg border border-dark-600 px-3 py-2 text-sm text-slate-200 hover:bg-dark-700 disabled:opacity-50"
+          className="rounded-lg border border-dark-600 px-3 py-2 text-sm text-ink hover:bg-dark-700 disabled:opacity-50"
         >
           Find
         </button>
         <button
           type="button"
           onClick={() => setCameraOpen(true)}
-          className="flex items-center gap-2 rounded-lg bg-[#00C3B4] px-4 py-2 text-sm font-semibold text-dark-900 hover:brightness-110"
+          className="flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-dark-900 hover:brightness-110"
         >
           <Camera size={16} /> Scan with camera
         </button>

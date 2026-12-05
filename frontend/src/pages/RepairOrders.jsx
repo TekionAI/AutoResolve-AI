@@ -265,7 +265,7 @@ export default function RepairOrders() {
       header: 'RO Number',
       accessor: 'roNumber',
       render: (r) => (
-        <span className="font-bold text-blue-400">
+        <span className="font-bold text-brand-400">
           {r.roNumber || r._id?.substring(0, 8)}
         </span>
       )
@@ -275,10 +275,10 @@ export default function RepairOrders() {
       accessor: 'customer',
       render: (r) => (
         <div>
-          <p className="font-medium text-white">
+          <p className="font-medium text-ink">
             {r.customer?.name || 'N/A'}
           </p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted mt-1">
             {r.customer?.phone || '-'}
           </p>
         </div>
@@ -289,10 +289,10 @@ export default function RepairOrders() {
       accessor: 'vehicle',
       render: (r) => (
         <div>
-          <p className="text-white">
+          <p className="text-ink">
             {r.vehicle?.make} {r.vehicle?.model}
           </p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted mt-1">
             {r.vehicle?.registrationNumber || '-'}
           </p>
         </div>
@@ -304,12 +304,12 @@ export default function RepairOrders() {
       render: (r) => (
         <span className={`text-sm font-medium ${
           r.priority === 'Urgent'
-            ? 'text-red-400'
+            ? 'text-error'
             : r.priority === 'High'
-            ? 'text-orange-400'
+            ? 'text-warning'
             : r.priority === 'Medium'
-            ? 'text-amber-400'
-            : 'text-emerald-400'
+            ? 'text-warning'
+            : 'text-success'
         }`}>
           {r.priority || '-'}
         </span>
@@ -324,7 +324,7 @@ export default function RepairOrders() {
       header: 'Assigned Technician',
       accessor: 'assignedTechnician',
       render: (r) => (
-        <span className="text-slate-300">
+        <span className="text-ink-2">
           {r.assignedTechnician?.name || '-'}
         </span>
       )
@@ -333,7 +333,7 @@ export default function RepairOrders() {
       header: 'Assigned Bay',
       accessor: 'assignedBay',
       render: (r) => (
-        <span className="text-slate-300">
+        <span className="text-ink-2">
           {r.assignedBay?.bayNumber || '-'}
         </span>
       )
@@ -345,9 +345,9 @@ export default function RepairOrders() {
         <button
           onClick={() => setSelectedRO(r)}
           className="inline-flex items-center gap-2 rounded-lg border
-            border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs
-            font-semibold text-blue-300 transition-all duration-200
-            hover:bg-blue-500/20 hover:border-blue-400/60"
+            border-brand-500/40 bg-brand-500/10 px-3 py-2 text-xs
+            font-semibold text-brand-300 transition-colors duration-200
+            hover:bg-brand-500/20 hover:border-brand-400/60"
         >
           <Eye size={15} />
           View Details
@@ -362,7 +362,7 @@ export default function RepairOrders() {
   const totalReady = data.filter(r => r.status === 'Ready for Service').length;
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
 
       {/* Header */}
 
@@ -370,15 +370,11 @@ export default function RepairOrders() {
         pb-5 border-b border-dark-700">
 
         <div>
-          <p className="text-blue-400 text-xs font-semibold tracking-widest uppercase">
-            Service Operations
-          </p>
-
-          <h1 className="text-2xl md:text-3xl font-bold text-white mt-2">
+          <h1 className="page-title">
             {isTechnician ? 'My Assigned Repair Orders' : 'Repair Orders'}
           </h1>
 
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             {isTechnician
               ? 'View your assigned repair jobs and their current status'
               : 'Manage customer repair orders and service operations'}
@@ -391,7 +387,7 @@ export default function RepairOrders() {
             onClick={loadData}
             className="flex items-center gap-2 rounded-lg border
               border-dark-600 bg-dark-800 px-4 py-2.5 text-sm
-              font-medium text-white transition-all duration-200
+              font-medium text-ink transition duration-200
               hover:bg-dark-700 hover:border-dark-500"
           >
             <RefreshCw size={16} />
@@ -401,10 +397,10 @@ export default function RepairOrders() {
           {!isTechnician && (
             <button
               onClick={() => setShowForm(true)}
-              className="flex items-center gap-2 rounded-lg bg-blue-600
-                px-4 py-2.5 text-sm font-semibold text-white shadow-sm
-                transition-all duration-200 hover:bg-blue-500
-                active:bg-blue-700"
+              className="flex items-center gap-2 rounded-lg bg-brand-600
+                px-4 py-2.5 text-sm font-semibold text-ink shadow-sm
+                transition duration-200 hover:bg-brand-500
+                active:bg-brand-700"
             >
               <Plus size={18} />
               Create RO
@@ -418,41 +414,41 @@ export default function RepairOrders() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
 
-        <div className="rounded-xl border border-blue-500/30 bg-dark-800
-          p-5 shadow-sm transition-all duration-200 hover:border-blue-500/60
-          hover:-translate-y-1">
+        <div className="rounded-xl border border-brand-500/30 bg-dark-800
+          p-5 shadow-sm transition duration-200 hover:border-brand-500/60
+          ">
 
-          <p className="text-sm font-medium text-slate-400">
+          <p className="text-sm font-medium text-muted">
             {isTechnician ? 'My Total Jobs' : 'Total Repair Orders'}
           </p>
 
-          <p className="mt-3 text-3xl font-bold text-white">
+          <p className="mt-3 text-3xl font-bold text-ink">
             {data.length}
           </p>
         </div>
 
-        <div className="rounded-xl border border-red-500/30 bg-dark-800
-          p-5 shadow-sm transition-all duration-200 hover:border-red-500/60
-          hover:-translate-y-1">
+        <div className="rounded-xl border border-error/30 bg-dark-800
+          p-5 shadow-sm transition duration-200 hover:border-error/60
+          ">
 
-          <p className="text-sm font-medium text-slate-400">
+          <p className="text-sm font-medium text-muted">
             Blocked Orders
           </p>
 
-          <p className="mt-3 text-3xl font-bold text-red-400">
+          <p className="mt-3 text-3xl font-bold text-error">
             {totalBlocked}
           </p>
         </div>
 
-        <div className="rounded-xl border border-emerald-500/30 bg-dark-800
-          p-5 shadow-sm transition-all duration-200 hover:border-emerald-500/60
-          hover:-translate-y-1">
+        <div className="rounded-xl border border-success/30 bg-dark-800
+          p-5 shadow-sm transition duration-200 hover:border-success/60
+          ">
 
-          <p className="text-sm font-medium text-slate-400">
+          <p className="text-sm font-medium text-muted">
             Ready for Service
           </p>
 
-          <p className="mt-3 text-3xl font-bold text-emerald-400">
+          <p className="mt-3 text-3xl font-bold text-success">
             {totalReady}
           </p>
         </div>
@@ -464,18 +460,18 @@ export default function RepairOrders() {
       <div className="relative max-w-md">
 
         <Search
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
           size={17}
         />
 
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search RO, customer, vehicle or registration..."
+          placeholder="Search RO, customer, vehicle or registration…"
           className="w-full rounded-lg border border-dark-700 bg-dark-800
-            py-3 pl-10 pr-4 text-sm text-white outline-none
-            transition-colors duration-200 placeholder:text-slate-500
-            focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
+            py-3 pl-10 pr-4 text-sm text-ink outline-none
+            transition-colors duration-200 placeholder:text-muted
+            focus:border-brand-500 focus:ring-1 focus:ring-brand-500/30"
         />
 
       </div>
@@ -489,16 +485,16 @@ export default function RepairOrders() {
           border-dark-700 px-5 py-4">
 
           <div>
-            <h2 className="font-semibold text-white">
+            <h2 className="section-title">
               Repair Order Records
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted">
               {filteredData.length} record(s) displayed
             </p>
           </div>
 
-          <span className="rounded-full bg-blue-500/10 px-3 py-1
-            text-xs font-medium text-blue-400">
+          <span className="rounded-full bg-brand-500/10 px-3 py-1
+            text-xs font-medium text-brand-400">
             {filteredData.length} Orders
           </span>
 
@@ -514,13 +510,13 @@ export default function RepairOrders() {
 
         {filteredData.length === 0 && (
           <div className="p-8 text-center">
-            <Search size={24} className="mx-auto mb-3 text-slate-500" />
-            <p className="text-sm font-medium text-slate-300">
+            <Search size={24} className="mx-auto mb-3 text-muted" />
+            <p className="text-sm font-medium text-ink-2">
               {isTechnician
                 ? 'No repair orders are currently assigned to you.'
                 : 'No repair orders found.'}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-muted">
               Try changing your search or check back later.
             </p>
           </div>
@@ -532,27 +528,27 @@ export default function RepairOrders() {
 
       {selectedRO && (
         <div className="fixed inset-0 z-50 flex items-start justify-center
-          overflow-y-auto bg-black/75 p-4 backdrop-blur-sm">
+          overflow-y-auto bg-paper-0/75 p-4 ">
 
           <div className="my-6 w-full max-w-3xl overflow-hidden rounded-xl
-            border border-dark-700 bg-dark-800 shadow-2xl">
+            border border-dark-700 bg-dark-800">
 
             <div className="flex items-center justify-between
               border-b border-dark-700 p-5">
 
               <div>
-                <h2 className="text-xl font-bold text-white">
+                <h2 className="section-title">
                   Repair Order Details
                 </h2>
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="mt-1 text-sm text-muted">
                   {selectedRO.roNumber}
                 </p>
               </div>
 
               <button
                 onClick={closeDetails}
-                className="rounded-lg p-2 text-slate-400 transition-colors
-                  hover:bg-dark-700 hover:text-white"
+                className="rounded-lg p-2 text-muted transition-colors
+                  hover:bg-dark-700 hover:text-ink"
               >
                 <X size={22} />
               </button>
@@ -565,13 +561,13 @@ export default function RepairOrders() {
                 <StatusBadge status={selectedRO.status} />
 
                 <span className="rounded-full bg-dark-700 px-3 py-1
-                  text-xs text-slate-300">
+                  text-xs text-ink-2">
                   Priority: {selectedRO.priority || '-'}
                 </span>
 
                 {selectedRO.isBlocked && (
-                  <span className="rounded-full bg-red-500/10 px-3 py-1
-                    text-xs font-semibold text-red-400">
+                  <span className="rounded-full bg-error/10 px-3 py-1
+                    text-xs font-semibold text-error">
                     Parts Blocked
                   </span>
                 )}
@@ -601,16 +597,16 @@ export default function RepairOrders() {
                       className="flex justify-between gap-3 border-b
                         border-dark-700 py-2 last:border-0"
                     >
-                      <span className="text-slate-200">
+                      <span className="text-ink">
                         {operation.name}
                       </span>
-                      <span className="text-slate-400">
+                      <span className="text-muted">
                         {operation.estimatedDuration} min
                       </span>
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm text-slate-400">
+                  <p className="text-sm text-muted">
                     No operations listed.
                   </p>
                 )}
@@ -625,35 +621,35 @@ export default function RepairOrders() {
                         border-b border-dark-700 py-2 last:border-0"
                     >
                       <div>
-                        <p className="text-sm font-medium text-white">
+                        <p className="text-sm font-medium text-ink">
                           {item.part?.name || item.part?.partNumber || 'Part'}
                         </p>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-muted">
                           {item.part?.partNumber || 'Part number unavailable'}
                         </p>
                       </div>
 
-                      <span className="text-sm text-slate-300">
+                      <span className="text-sm text-ink-2">
                         Required: {item.requiredQuantity}
                       </span>
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm text-slate-400">
+                  <p className="text-sm text-muted">
                     No parts listed.
                   </p>
                 )}
               </DetailSection>
 
               {selectedRO.isBlocked && (
-                <div className="rounded-lg border border-red-500/30
-                  bg-red-500/10 p-4">
+                <div className="rounded-lg border border-error/30
+                  bg-error/10 p-4">
 
-                  <h3 className="font-semibold text-red-400">
+                  <h3 className="font-semibold text-error">
                     Parts Shortage / Blocking Reason
                   </h3>
 
-                  <p className="mt-2 text-sm text-slate-200">
+                  <p className="mt-2 text-sm text-ink">
                     {selectedRO.blockedReason ||
                       'This repair order is blocked due to a parts shortage.'}
                   </p>
@@ -701,10 +697,10 @@ export default function RepairOrders() {
                     <button
                       onClick={() => copyStatusLink(false)}
                       disabled={linkLoading}
-                      className="flex items-center gap-2 rounded-lg bg-[#00C3B4]/15 px-3 py-2 text-sm font-semibold text-[#00C3B4] transition-colors hover:bg-[#00C3B4]/25 disabled:opacity-50"
+                      className="flex items-center gap-2 rounded-lg bg-brand-500/15 px-3 py-2 text-sm font-semibold text-brand-500 transition-colors hover:bg-brand-500/25 disabled:opacity-50"
                     >
                       <Copy size={15} />
-                      {linkLoading ? 'Getting link...' : 'Copy customer status link'}
+                      {linkLoading ? 'Getting link…' : 'Copy customer status link'}
                     </button>
                     {statusLink && (
                       <>
@@ -712,14 +708,14 @@ export default function RepairOrders() {
                           href={statusLink}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-dark-700"
+                          className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-ink-2 hover:bg-dark-700"
                         >
                           <ExternalLink size={14} /> Open
                         </a>
                         <button
                           onClick={() => copyStatusLink(true)}
                           disabled={linkLoading}
-                          className="rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-dark-700 hover:text-slate-200"
+                          className="rounded-lg px-3 py-2 text-xs text-muted hover:bg-dark-700 hover:text-ink"
                           title="Makes a new link and stops the old one working"
                         >
                           New link
@@ -729,8 +725,8 @@ export default function RepairOrders() {
                   </div>
 
                   {statusLink && (
-                    <p className="flex items-center gap-2 break-all rounded bg-dark-900 px-3 py-2 font-mono text-xs text-slate-300">
-                      <Link2 size={13} className="shrink-0 text-slate-500" />
+                    <p className="flex items-center gap-2 break-all rounded bg-dark-900 px-3 py-2 font-mono text-xs text-ink-2">
+                      <Link2 size={13} className="shrink-0 text-muted" />
                       {statusLink}
                     </p>
                   )}
@@ -738,15 +734,15 @@ export default function RepairOrders() {
                   {selectedRO.customerUpdates?.length ? (
                     [...selectedRO.customerUpdates].reverse().map((update) => (
                       <div key={update._id || update.createdAt} className="border-b border-dark-700 py-2 last:border-0">
-                        <p className="text-sm text-slate-200">{update.text}</p>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="text-sm text-ink">{update.text}</p>
+                        <p className="mt-1 text-xs text-muted">
                           {new Date(update.createdAt).toLocaleString()} · SMS to {update.to || 'no phone on file'}
                           {update.delivery === 'simulated' ? ' (simulated, no SMS provider yet)' : ''}
                         </p>
                       </div>
                     ))
                   ) : (
-                    <p className="text-sm text-slate-400">
+                    <p className="text-sm text-muted">
                       No messages yet. The customer is updated automatically when a part is ordered or its ETA changes.
                     </p>
                   )}
@@ -762,12 +758,12 @@ export default function RepairOrders() {
                   disabled={cancelling}
                   className={`mr-auto rounded-lg px-5 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                     confirmCancel
-                      ? 'bg-red-600 text-white hover:bg-red-500'
-                      : 'border border-red-500/40 text-red-400 hover:bg-red-500/10'
+                      ? 'bg-error text-ink hover:bg-error/90'
+                      : 'border border-error/40 text-error hover:bg-error/10'
                   }`}
                 >
                   {cancelling
-                    ? 'Cancelling...'
+                    ? 'Cancelling…'
                     : confirmCancel
                       ? 'Yes, cancel it (releases reserved parts)'
                       : 'Cancel repair order'}
@@ -777,7 +773,7 @@ export default function RepairOrders() {
               <button
                 onClick={closeDetails}
                 className="rounded-lg bg-dark-700 px-5 py-2.5 text-sm
-                  font-semibold text-white transition-colors
+                  font-semibold text-ink transition-colors
                   hover:bg-dark-600"
               >
                 Close
@@ -792,27 +788,27 @@ export default function RepairOrders() {
 
       {showForm && !isTechnician && (
         <div className="fixed inset-0 z-50 flex items-start justify-center
-          overflow-y-auto bg-black/70 p-4 backdrop-blur-sm">
+          overflow-y-auto bg-paper-0/70 p-4 ">
 
           <div className="my-6 w-full max-w-3xl overflow-hidden rounded-xl
-            border border-dark-700 bg-dark-800 shadow-2xl">
+            border border-dark-700 bg-dark-800">
 
             <div className="flex items-center justify-between
               border-b border-dark-700 p-5">
 
               <div>
-                <h2 className="text-xl font-bold text-white">
+                <h2 className="section-title">
                   Create Repair Order
                 </h2>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-muted">
                   Enter customer, vehicle and service details
                 </p>
               </div>
 
               <button
                 onClick={closeForm}
-                className="rounded-lg p-2 text-slate-400 transition-colors
-                  hover:bg-dark-700 hover:text-white"
+                className="rounded-lg p-2 text-muted transition-colors
+                  hover:bg-dark-700 hover:text-ink"
               >
                 <X size={22} />
               </button>
@@ -823,7 +819,7 @@ export default function RepairOrders() {
 
               <div>
                 <h3 className="mb-3 border-b border-dark-700 pb-2
-                  text-sm font-semibold uppercase tracking-wider text-blue-400">
+                  text-sm font-semibold text-brand-400">
                   Repair Order Information
                 </h3>
 
@@ -861,7 +857,7 @@ export default function RepairOrders() {
 
               <div>
                 <h3 className="mb-3 border-b border-dark-700 pb-2
-                  text-sm font-semibold uppercase tracking-wider text-blue-400">
+                  text-sm font-semibold text-brand-400">
                   Customer Information
                 </h3>
 
@@ -894,7 +890,7 @@ export default function RepairOrders() {
 
               <div>
                 <h3 className="mb-3 border-b border-dark-700 pb-2
-                  text-sm font-semibold uppercase tracking-wider text-blue-400">
+                  text-sm font-semibold text-brand-400">
                   Vehicle Information
                 </h3>
 
@@ -949,7 +945,7 @@ export default function RepairOrders() {
 
               <div>
                 <h3 className="mb-3 border-b border-dark-700 pb-2
-                  text-sm font-semibold uppercase tracking-wider text-blue-400">
+                  text-sm font-semibold text-brand-400">
                   Service and Parts Information
                 </h3>
 
@@ -1013,7 +1009,7 @@ export default function RepairOrders() {
 
               <div>
                 <h3 className="mb-3 border-b border-dark-700 pb-2
-                  text-sm font-semibold uppercase tracking-wider text-blue-400">
+                  text-sm font-semibold text-brand-400">
                   Priority and Status
                 </h3>
 
@@ -1070,7 +1066,7 @@ export default function RepairOrders() {
                   type="button"
                   onClick={closeForm}
                   className="rounded-lg border border-dark-600 px-5 py-2.5
-                    text-sm font-medium text-slate-300 transition-colors
+                    text-sm font-medium text-ink-2 transition-colors
                     hover:bg-dark-700"
                 >
                   Cancel
@@ -1079,12 +1075,12 @@ export default function RepairOrders() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm
-                    font-semibold text-white shadow-sm transition-colors
-                    hover:bg-blue-500 disabled:cursor-not-allowed
+                  className="rounded-lg bg-brand-600 px-5 py-2.5 text-sm
+                    font-semibold text-ink shadow-sm transition-colors
+                    hover:bg-brand-500 disabled:cursor-not-allowed
                     disabled:opacity-50"
                 >
-                  {saving ? 'Creating...' : 'Create Repair Order'}
+                  {saving ? 'Creating…' : 'Create Repair Order'}
                 </button>
 
               </div>
@@ -1100,12 +1096,12 @@ export default function RepairOrders() {
 }
 
 const inputClass =
-  'w-full rounded-lg border border-dark-600 bg-dark-900 px-3 py-2.5 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30';
+  'w-full rounded-lg border border-dark-600 bg-dark-900 px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-brand-500 focus:ring-1 focus:ring-brand-500/30';
 
 function Field({ label, children }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-sm font-medium text-slate-300">
+      <span className="text-sm font-medium text-ink-2">
         {label}
       </span>
       {children}
@@ -1119,7 +1115,7 @@ function DetailSection({ title, children }) {
       bg-dark-900/50 p-4">
 
       <h3 className="mb-3 border-b border-dark-700 pb-2
-        text-sm font-semibold text-blue-400">
+        text-sm font-semibold text-brand-400">
         {title}
       </h3>
 
@@ -1136,11 +1132,11 @@ function Detail({ label, value }) {
     <div className="flex justify-between gap-3 border-b
       border-dark-700 py-1.5 last:border-0">
 
-      <span className="text-sm text-slate-400">
+      <span className="text-sm text-muted">
         {label}
       </span>
 
-      <span className="text-right text-sm text-slate-200">
+      <span className="text-right text-sm text-ink">
         {value || '-'}
       </span>
 
