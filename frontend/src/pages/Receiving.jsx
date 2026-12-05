@@ -16,6 +16,7 @@ import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 import Loading from '../components/common/Loading';
 import StatusBadge from '../components/common/StatusBadge';
 import ScanToReceive from '../components/receiving/ScanToReceive';
+import VendorSlipStory from '../components/decision/VendorSlipStory';
 import { parseScan, matchScan } from '../utils/scanCode';
 
 const getArray = (response) => {
@@ -187,7 +188,8 @@ function DelayForm({ item, onUpdated }) {
       setHours('');
       setReason('');
       notifyDataChanged();
-      onUpdated();
+      // #63: show what the agent did with the delay
+      onUpdated(res.data?.data?.agent?.story || null);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Unable to update the ETA');
     } finally {
@@ -246,6 +248,8 @@ export default function Receiving() {
   const [refreshing, setRefreshing] = useState(false);
   // #61: the delivery the last scan matched: { id, quantity, nonce }
   const [scanned, setScanned] = useState(null);
+  // #63: what AutoResolve did after the last reported delay
+  const [slipStory, setSlipStory] = useState(null);
 
   const loadData = async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
@@ -348,6 +352,10 @@ export default function Receiving() {
           Refresh
         </button>
       </div>
+
+      {slipStory && (
+        <VendorSlipStory story={slipStory} onClose={() => setSlipStory(null)} />
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((card) => {
@@ -481,7 +489,16 @@ export default function Receiving() {
                 )}
 
                 {canReceive && (
-                  <DelayForm item={item} onUpdated={loadData} />
+                  <DelayForm
+                    item={item}
+                    onUpdated={(story) => {
+                      if (story) {
+                        setSlipStory(story);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }
+                      loadData();
+                    }}
+                  />
                 )}
               </div>
             );

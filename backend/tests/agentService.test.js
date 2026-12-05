@@ -143,3 +143,33 @@ test("#44 guardrails and #46 learned notes are kept", () => {
   assert.equal(option.learned.length, 1);
   assert.equal(option.rejectedHere, true);
 });
+
+// #71: two parts switched to alternates in one plan: each part's
+// recommendation must carry its own (only the last one survived before)
+test("every short part gets its own alternate", () => {
+  const alternates = [
+    { forPartId: "pad", partId: "pad-ss", partNumber: "PAD-SS", name: "Pads (superseded)", relation: "Superseded", warrantySafe: true, quantity: 3 },
+    { forPartId: "disc", partId: "disc-ss", partNumber: "DISC-SS", name: "Disc (superseded)", relation: "Superseded", warrantySafe: true, quantity: 2 },
+  ];
+  const result = {
+    ...agentResult,
+    plan: {
+      action: "use_alternate_part",
+      sources: [],
+      reschedule: null,
+      pullForward: null,
+      alternateParts: alternates,
+      alternatePart: alternates[0],
+    },
+  };
+  const forPart = (id, qty) =>
+    buildRecommendationData({
+      agentResult: result,
+      shortage: { part: { _id: id, unitPrice: 3000 }, shortageQuantity: qty, localAvailableQuantity: 0 },
+    });
+
+  assert.equal(forPart("pad", 3).alternatePart.part, "pad-ss");
+  assert.equal(forPart("disc", 2).alternatePart.part, "disc-ss");
+  assert.equal(forPart("disc", 2).alternatePart.quantity, 2);
+  assert.deepEqual(forPart("filter", 1).alternatePart, {});
+});

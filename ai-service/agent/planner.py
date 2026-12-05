@@ -7,7 +7,10 @@ from typing import Dict, List, Optional, Tuple
 # If the best sourced plan takes longer than this, a warranty-safe alternate
 # part already on the shelf is preferred.
 ALTERNATE_IF_ETA_OVER_HOURS = 24
-RECEIVING_BUFFER_HOURS = 0.5
+# #71: time to receive, check in and stage a delivered part before the job
+# can restart. One hour everywhere: here, the guardrail, and the backend's
+# scheduleOptimizationService / preflight (60 minutes).
+RECEIVING_BUFFER_HOURS = 1.0
 PRIORITY_ORDER = {"Urgent": 0, "High": 1, "Medium": 2, "Low": 3}
 # #27: below this fill rate a source gets a warning
 LOW_FILL_RATE = 0.8
@@ -389,14 +392,17 @@ def validate_decision(decision: dict, shortages: List[dict]) -> Tuple[bool, str]
 def assemble_plan(shortages: List[dict], decision: dict) -> dict:
     """Turn a (validated) decision into the plan block of the contract."""
     by_part = {s["partId"]: s for s in shortages}
-    sources, alternate = [], None
+    # #71: one entry per part that switches to an alternate. A single variable
+    # used to be overwritten, so with two short parts only the last alternate
+    # survived and the first part was silently left uncovered.
+    sources, alternates = [], []
     cost, eta, fulfilled, shortfall = 0.0, 0.0, 0, 0
 
     for item in decision["parts"]:
         s = by_part[item["partId"]]
         if item.get("alternatePartId"):
             alt = next(a for a in s["alternates"] if a["partId"] == item["alternatePartId"])
-            alternate = {
+            alternates.append({
                 "forPartId": s["partId"],
                 "partId": alt["partId"],
                 "partNumber": alt["partNumber"],
@@ -404,7 +410,7 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
                 "warrantySafe": alt["warrantySafe"],
                 "relation": alt.get("relation"),
                 "quantity": s["shortfall"],
-            }
+            })
             cost += alt["unitPrice"] * s["shortfall"]
             fulfilled += s["shortfall"]
             continue
@@ -436,7 +442,7 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
         fulfilled += got
         shortfall += s["shortfall"] - got
 
-    if alternate:
+    if alternates:
         action = "use_alternate_part"
     elif sources:
         action = "source_parts"
@@ -446,7 +452,9 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
     return {
         "action": action,
         "sources": sources,
-        "alternatePart": alternate,
+        "alternateParts": alternates,
+        # first alternate, kept for readers written before #71
+        "alternatePart": alternates[0] if alternates else None,
         "reschedule": None,
         "pullForward": None,
         "costComparison": None,
@@ -462,6 +470,15 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
     }
 
 
+def plan_alternates(plan: dict) -> List[dict]:
+    """#71: every alternate in a plan, also for plans made before the list."""
+    many = plan.get("alternateParts")
+    if many:
+        return list(many)
+    one = plan.get("alternatePart")
+    return [one] if one else []
+
+
 def plan_co2(sources: List[dict], shortages: List[dict]) -> Optional[float]:
     from .emissions import plan_co2_kg
 
@@ -470,14 +487,80 @@ def plan_co2(sources: List[dict], shortages: List[dict]) -> Optional[float]:
     return plan_co2_kg(sources, _co2_by_key(shortages))
 
 
-def pick_pull_forward(ready_ros: List[dict]) -> Optional[dict]:
-    if not ready_ros:
-        return None
-    best = sorted(
+# #72: a pulled-forward job must start soon after the bay is freed
+PULL_FORWARD_START_WITHIN_MINUTES = 30
+PULL_FORWARD_DEFAULT_MINUTES = 60
+
+
+def _by_priority(ready_ros: List[dict]) -> List[dict]:
+    return sorted(
         ready_ros,
         key=lambda r: (PRIORITY_ORDER.get(r.get("priority"), 2), str(r.get("createdAt") or "")),
-    )[0]
-    return best
+    )
+
+
+def job_minutes(ro: dict) -> int:
+    """operations[].estimatedDuration is in minutes; 60 when nothing is filled in."""
+    total = sum(int(op.get("estimatedDuration") or 0) for op in ro.get("operations") or [])
+    return total if total > 0 else PULL_FORWARD_DEFAULT_MINUTES
+
+
+def pull_forward_fit(candidate: dict, *, now, bay: Optional[dict], technicians: List[dict],
+                     bookings: List[dict], time_zone: str, weekly_offs: List[int],
+                     window_end=None) -> Tuple[Optional[dict], str]:
+    """#72: can this ready job really run in the freed bay now?
+    Returns (slot, "") if it fits, else (None, reason). Checks that the bay
+    does the job's work, that a qualified technician is free within
+    PULL_FORWARD_START_WITHIN_MINUTES, and that it ends before the bay is
+    needed again (window_end). Pure: no database access."""
+    from datetime import timedelta
+    from .scheduling import find_slot
+
+    if not bay:
+        return None, "the freed bay is unknown"
+    services = [op.get("name") for op in candidate.get("operations") or [] if op.get("name")]
+    supported = {str(x).lower() for x in bay.get("supportedServices") or []}
+    if services and supported and not ({s.lower() for s in services} & supported):
+        return None, f"bay {bay.get('bayNumber') or bay.get('id')} doesn't do {', '.join(services)}"
+
+    minutes = job_minutes(candidate)
+    if window_end is not None and now + timedelta(minutes=minutes) > window_end:
+        free_for = max(0, int((window_end - now).total_seconds() // 60))
+        return None, f"needs {minutes} min but the bay is free for only {free_for} min"
+
+    # Neither job's existing booking blocks the other: one is leaving, one is moving up
+    busy = [b for b in bookings if b.get("repairOrderId") != candidate.get("id")]
+    slot = find_slot(
+        technicians, [bay], busy, time_zone, weekly_offs, now, minutes,
+        preferred_technician_id=candidate.get("assignedTechnicianId"),
+        required_services=services,
+    )
+    if not slot:
+        return None, "no qualified technician is free"
+    if slot["start"] > now + timedelta(minutes=PULL_FORWARD_START_WITHIN_MINUTES):
+        return None, "no qualified technician is free now"
+    if window_end is not None and slot["end"] > window_end:
+        return None, "it would run past the time the bay is needed again"
+    return slot, ""
+
+
+def pick_pull_forward(ready_ros: List[dict]) -> Optional[dict]:
+    """The most urgent ready job, oldest first on ties (no fit check)."""
+    ordered = _by_priority(ready_ros or [])
+    return ordered[0] if ordered else None
+
+
+def pick_feasible_pull_forward(ready_ros: List[dict], **fit_args) -> Tuple[Optional[dict], List[dict]]:
+    """#72: the most urgent ready job that fits the freed bay now (see
+    pull_forward_fit for fit_args). Returns (job with its "slot", skipped),
+    where skipped says why each more urgent job didn't fit."""
+    skipped = []
+    for candidate in _by_priority(ready_ros or []):
+        slot, reason = pull_forward_fit(candidate, **fit_args)
+        if slot:
+            return {**candidate, "slot": slot}, skipped
+        skipped.append({"roNumber": candidate.get("roNumber"), "reason": reason})
+    return None, skipped
 
 
 def rules_confidence(plan: dict) -> float:
@@ -508,8 +591,7 @@ def rules_explanation(ro: dict, shortages: List[dict], plan: dict) -> str:
         )
 
     lines = [f"{ro['roNumber']} is short {parts}."]
-    if plan["alternatePart"]:
-        alt = plan["alternatePart"]
+    for alt in plan_alternates(plan):
         relation = (alt.get("relation") or "equivalent").lower()
         lines.append(
             f"Use {alt['name']} ({alt['partNumber']}), {_article(relation)} {relation} part that is "
