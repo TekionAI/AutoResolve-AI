@@ -126,10 +126,15 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     co2Kg: o.co2Kg ?? null,
   }));
 
+  // #71: a plan can switch several parts to alternates; each part's
+  // recommendation takes its own. alternatePart alone = older ai-service.
+  const planAlternates = Array.isArray(plan.alternateParts) && plan.alternateParts.length
+    ? plan.alternateParts
+    : plan.alternatePart
+      ? [plan.alternatePart]
+      : [];
   const alt =
-    plan.alternatePart && String(plan.alternatePart.forPartId) === partId
-      ? plan.alternatePart
-      : null;
+    planAlternates.find((a) => a && String(a.forPartId) === partId) || null;
 
   const allocatedQuantity = proposedSources.reduce((t, s) => t + s.quantity, 0);
   const totalCost = proposedSources.reduce((t, s) => t + (s.estimatedCost || 0), 0);
@@ -238,7 +243,10 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
 
 // repairOrder must have requiredParts.part populated.
 // shortageFor(item) -> the shared shortage calculation from recommendationService.
-const generateAgentRecommendations = async (repairOrder, { trigger, shortageFor }) => {
+const generateAgentRecommendations = async (
+  repairOrder,
+  { trigger, shortageFor, replanContext = null }
+) => {
   const shortages = [];
   for (const item of repairOrder.requiredParts) {
     const shortage = await shortageFor(item);
@@ -274,6 +282,7 @@ const generateAgentRecommendations = async (repairOrder, { trigger, shortageFor 
   const saved = [];
   for (const shortage of shortages) {
     const data = buildRecommendationData({ agentResult, shortage, now });
+    data.replanContext = replanContext; // #63: null clears an old one
 
     const recommendation = await Recommendation.findOneAndUpdate(
       {

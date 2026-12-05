@@ -69,6 +69,29 @@ def _duration_minutes(ro: dict) -> int:
     return total if total > 0 else 60
 
 
+def _bay_free_until(ro: dict, plan: dict, data: dict, now: datetime) -> datetime:
+    """#72: how long the stalled job's bay is free: until its own booking
+    would have ended, but never past the stalled job's return to that bay."""
+    own = [
+        b for b in data["bookings"]
+        if b.get("repairOrderId") == ro["id"] and b.get("serviceBayId") == ro.get("assignedBayId") and b.get("end")
+    ]
+    if own:
+        until = max(_as_utc(b["end"]) for b in own)
+    else:
+        until = now + timedelta(minutes=_duration_minutes(ro))
+    resched = plan.get("reschedule")
+    if resched and resched.get("serviceBayId") == ro.get("assignedBayId"):
+        until = min(until, datetime.fromisoformat(resched["returnSlotStart"]))
+    return max(until, now)
+
+
+def _as_utc(value) -> datetime:
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 def _needs_alternates(shortages: List[dict]) -> bool:
     for s in shortages:
         allocations = planner.greedy_allocation(planner.plannable(s["options"]), s["shortfall"])
@@ -315,11 +338,19 @@ def schedule(state: AgentState) -> dict:
     trace = []
     now = state.get("now") or datetime.now(timezone.utc)
 
+    schedule_data = None
+
+    def load_schedule():
+        nonlocal schedule_data
+        if schedule_data is None:
+            schedule_data = tools.load_schedule_data(ro["dealershipId"], now)
+        return schedule_data
+
     # Only rebook once every unit has a source: a partial plan can't finish the job
     if plan["sources"] and plan["totals"]["shortfall"] == 0:
         started = clock.perf_counter()
         earliest = now + timedelta(hours=plan["totals"]["etaHours"] + planner.RECEIVING_BUFFER_HOURS)
-        data = tools.load_schedule_data(ro["dealershipId"], now)
+        data = load_schedule()
         slot = find_slot(
             data["technicians"], data["bays"], data["bookings"],
             dealership["timeZone"], dealership["weeklyOffs"],
@@ -345,22 +376,54 @@ def schedule(state: AgentState) -> dict:
             summary = "No free technician + bay in the next 7 days"
         trace.append(_step("find_return_slot", summary, started))
 
-    # The stalled job frees its bay: offer the next ready job that time
-    if plan["action"] != "use_alternate_part" and (ro.get("assignedBayId") or ro.get("scheduledStart")):
+    # The stalled job frees its bay: offer the next ready job that time.
+    # #71: the job waits unless alternates on the shelf cover every short part
+    # (a mixed plan still waits for its sourced parts).
+    covered_from_shelf = (
+        bool(planner.plan_alternates(plan)) and not plan["sources"] and plan["totals"]["shortfall"] == 0
+    )
+    if not covered_from_shelf and (ro.get("assignedBayId") or ro.get("scheduledStart")):
         started = clock.perf_counter()
-        best = planner.pick_pull_forward(tools.find_ready_repair_orders(ro["dealershipId"], ro["id"]))
+        ready = tools.find_ready_repair_orders(ro["dealershipId"], ro["id"])
+        best, skipped = None, []
+        if ready:
+            # #72: only a job that can really run in the freed bay now
+            data = load_schedule()
+            bay = next((b for b in data["bays"] if b["id"] == ro.get("assignedBayId")), None)
+            best, skipped = planner.pick_feasible_pull_forward(
+                ready,
+                now=now,
+                bay=bay,
+                technicians=data["technicians"],
+                bookings=[b for b in data["bookings"] if b.get("repairOrderId") != ro["id"]],
+                time_zone=dealership["timeZone"],
+                weekly_offs=dealership["weeklyOffs"],
+                window_end=_bay_free_until(ro, plan, data, now),
+            )
         if best:
+            slot = best["slot"]
             plan["pullForward"] = {
                 "repairOrderId": best["id"],
                 "roNumber": best["roNumber"],
                 "intoServiceBayId": ro.get("assignedBayId"),
-                "reason": f"{ro['roNumber']} is waiting for parts; {best['roNumber']} is ready and can use the bay now",
+                "technicianId": slot["technicianId"],
+                "technicianName": slot.get("technicianName"),
+                "start": slot["start"].isoformat(),
+                "end": slot["end"].isoformat(),
+                "reason": (
+                    f"{ro['roNumber']} is waiting for parts; {best['roNumber']} is ready and fits "
+                    f"the bay now ({planner.job_minutes(best)} min with {slot.get('technicianName') or 'a free technician'})"
+                ),
             }
-        trace.append(_step(
-            "find_ready_repair_order",
-            f"Pull forward {best['roNumber']}" if best else "No ready job to pull forward",
-            started,
-        ))
+        if best:
+            summary = f"Pull forward {best['roNumber']}"
+        elif skipped:
+            summary = "No ready job fits the freed bay"
+        else:
+            summary = "No ready job to pull forward"
+        if skipped:
+            summary += " (skipped " + "; ".join(f"{s['roNumber']}: {s['reason']}" for s in skipped[:3]) + ")"
+        trace.append(_step("find_ready_repair_order", summary, started))
 
     return {"plan": plan, "trace": trace}
 
@@ -504,7 +567,7 @@ def finalize(state: AgentState) -> dict:
     ro = state["ro"]
     if not state.get("shortages"):
         plan = {
-            "action": "none", "sources": [], "alternatePart": None,
+            "action": "none", "sources": [], "alternateParts": [], "alternatePart": None,
             "reschedule": None, "pullForward": None,
             "costComparison": None, "warnings": [],
             "totals": {"cost": 0, "etaHours": 0, "fulfilledQuantity": 0, "shortfall": 0},

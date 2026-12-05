@@ -102,10 +102,13 @@ def check_sources(plan: dict, shortages: List[dict]) -> List[dict]:
             ))
         ordered_per_part[part["partId"]] = ordered_per_part.get(part["partId"], 0) + qty
 
-    alternate = plan.get("alternatePart")
-    for part_id, ordered in ordered_per_part.items():
+    # #71: every alternate counts toward its own part
+    alt_qty: Dict[str, int] = {}
+    for alt in planner.plan_alternates(plan):
+        alt_qty[alt.get("forPartId")] = alt_qty.get(alt.get("forPartId"), 0) + int(alt.get("quantity") or 0)
+    for part_id in set(ordered_per_part) | {p for p in alt_qty if p in by_part}:
         part = by_part[part_id]
-        covered = ordered + (alternate["quantity"] if alternate and alternate.get("forPartId") == part_id else 0)
+        covered = ordered_per_part.get(part_id, 0) + alt_qty.get(part_id, 0)
         if covered > part["shortfall"]:
             violations.append(_violation(
                 "within_shortfall",
@@ -142,9 +145,20 @@ def check_priority(plan: dict, shortages: List[dict]) -> List[dict]:
 
 
 def check_alternate(plan: dict, shortages: List[dict]) -> List[dict]:
-    alt = plan.get("alternatePart")
-    if not alt:
-        return []
+    """#71: checks every alternate in the plan, not just the first."""
+    violations = []
+    seen_parts = set()
+    for alt in planner.plan_alternates(plan):
+        if alt.get("forPartId") in seen_parts:
+            violations.append(_violation(
+                "within_shortfall", f"Two alternates are used for the same short part ({alt.get('forPartId')})."
+            ))
+        seen_parts.add(alt.get("forPartId"))
+        violations.extend(_check_one_alternate(alt, shortages))
+    return violations
+
+
+def _check_one_alternate(alt: dict, shortages: List[dict]) -> List[dict]:
     part = next((s for s in shortages if s["partId"] == alt.get("forPartId")), None)
     known = next((a for a in (part or {}).get("alternates", []) if a["partId"] == alt.get("partId")), None)
     if not part or not known:
@@ -200,10 +214,12 @@ def check_schedule(plan: dict, ro: dict, now: datetime) -> List[dict]:
         end = _parse_time(resched.get("returnSlotEnd"))
         if not start or start <= now:
             violations.append(_violation("slot_in_future", f"Return slot {resched.get('returnSlotStart')} is not in the future."))
-        elif start < now + timedelta(hours=float(totals.get("etaHours", 0))):
+        elif start < now + timedelta(hours=float(totals.get("etaHours", 0)) + planner.RECEIVING_BUFFER_HOURS):
+            # #71: the parts must arrive and be received (1 h) before the slot
             violations.append(_violation(
                 "slot_after_parts",
-                f"Return slot starts before the parts can arrive (about {totals.get('etaHours')}h from now).",
+                f"Return slot starts before the parts can arrive and be received "
+                f"(about {totals.get('etaHours')}h + {planner.RECEIVING_BUFFER_HOURS:g}h from now).",
             ))
         if start and end and end <= start:
             violations.append(_violation("slot_in_future", "Return slot ends before it starts."))
