@@ -20,6 +20,7 @@ import { toast } from 'react-toastify';
 import { recommendationService, REJECTION_REASONS } from '../services/recommendationService';
 import LearningPanel from '../components/decision/LearningPanel';
 import PlanControls from '../components/decision/PlanControls';
+import { ReplanBanner } from '../components/decision/VendorSlipStory';
 import { repairOrderService } from '../services/repairOrderService';
 import Loading from '../components/common/Loading';
 import {
@@ -423,6 +424,7 @@ const isFullyFulfilled = remainingShortage === 0;
 
             <div className="space-y-6 p-5">
 
+              <ReplanBanner rec={rec} />
               <FallbackBanner rec={rec} />
 
               {/* AI Explanation */}
