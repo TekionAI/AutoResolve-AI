@@ -95,7 +95,7 @@ export default function GroupDashboard() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
           <div key={card.label} className="card p-5">
             <p className="text-sm font-medium text-muted">{card.label}</p>
@@ -105,7 +105,7 @@ export default function GroupDashboard() {
       </div>
 
       <Section icon={AlertTriangle} title="Stalls by store" subtitle="Where jobs are stuck waiting, and how fast each rooftop clears them">
-        <table className="w-full">
+        <table className="rtable w-full">
           <thead className="border-b border-dark-700">
             <tr>
               <th className={th}>Store</th>
@@ -148,7 +148,7 @@ export default function GroupDashboard() {
         {best.length === 0 ? (
           <p className="px-5 py-10 text-center text-sm text-muted">No store is short of parts right now.</p>
         ) : (
-          <table className="w-full">
+          <table className="rtable w-full">
             <thead className="border-b border-dark-700">
               <tr>
                 <th className={th}>Part</th>
@@ -195,7 +195,7 @@ export default function GroupDashboard() {
           <p className="px-5 py-10 text-center text-sm text-muted">No transfers between stores this week.</p>
         ) : (
           <div className="grid gap-0 lg:grid-cols-2">
-            <table className="w-full border-b border-dark-700 lg:border-b-0 lg:border-r">
+            <table className="rtable w-full border-b border-dark-700 lg:border-b-0 lg:border-r">
               <thead className="border-b border-dark-700">
                 <tr>
                   <th className={th}>Route</th>
@@ -219,7 +219,7 @@ export default function GroupDashboard() {
                 ))}
               </tbody>
             </table>
-            <table className="w-full">
+            <table className="rtable w-full">
               <thead className="border-b border-dark-700">
                 <tr>
                   <th className={th}>Recent</th>

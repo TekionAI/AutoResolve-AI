@@ -351,7 +351,9 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
             </div>
           </div>
 
-          {/* Legend + note */}
+        </div>
+
+        {/* Legend + note: outside the 720px-wide chart, so it wraps on a phone */}
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
             {LEGEND.map(([kind, text]) => (
               <span key={kind} className="flex items-center gap-2">
@@ -366,7 +368,6 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
           {view === 'after' && plan.note && !plan.eta && (
             <p className="mt-3 text-xs text-warning">Return slot: {plan.note}.</p>
           )}
-        </div>
       </div>
     </div>
   );
