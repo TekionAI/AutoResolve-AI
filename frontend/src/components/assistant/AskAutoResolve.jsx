@@ -26,7 +26,7 @@ function Message({ message, onAsk, onOpenRepairOrder }) {
   if (message.role === 'user') {
     return (
       <div className="flex justify-end">
-        <p className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[#00C3B4]/15 px-3.5 py-2 text-sm text-white">
+        <p className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-brand-500/15 px-3.5 py-2 text-sm text-ink">
           {message.text}
         </p>
       </div>
@@ -36,7 +36,7 @@ function Message({ message, onAsk, onOpenRepairOrder }) {
   return (
     <div className="space-y-2">
       <div className={`max-w-[95%] whitespace-pre-line rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-sm leading-relaxed ${
-        message.error ? 'bg-red-500/10 text-red-300' : 'bg-dark-700/60 text-slate-100'
+        message.error ? 'bg-error/10 text-error' : 'bg-dark-700/60 text-ink'
       }`}
       >
         {message.text}
@@ -54,8 +54,8 @@ function Message({ message, onAsk, onOpenRepairOrder }) {
                 title={record.title}
                 className={`rounded-md border px-2 py-1 font-mono text-[11px] ${
                   openClause === record.id
-                    ? 'border-amber-400/60 bg-amber-500/10 text-amber-300'
-                    : 'border-dark-600 text-amber-300/90 hover:bg-dark-700'
+                    ? 'border-warning/60 bg-warning/10 text-warning'
+                    : 'border-dark-600 text-warning/90 hover:bg-dark-700'
                 }`}
               >
                 {record.id}
@@ -65,7 +65,7 @@ function Message({ message, onAsk, onOpenRepairOrder }) {
                 key={record.roNumber}
                 type="button"
                 onClick={() => onOpenRepairOrder(record.roNumber)}
-                className="rounded-md border border-dark-600 px-2 py-1 font-mono text-[11px] text-[#00C3B4] hover:bg-dark-700"
+                className="rounded-md border border-dark-600 px-2 py-1 font-mono text-[11px] text-brand-500 hover:bg-dark-700"
               >
                 {record.roNumber}
               </button>
@@ -75,17 +75,17 @@ function Message({ message, onAsk, onOpenRepairOrder }) {
       )}
 
       {clause && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-slate-200">
-          <p className="mb-1 font-semibold text-amber-300">
+        <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs leading-relaxed text-ink">
+          <p className="mb-1 font-semibold text-warning">
             {clause.id} · {clause.title}
           </p>
-          <p className="mb-1 text-[11px] text-slate-500">{clause.doc}</p>
+          <p className="mb-1 text-[11px] text-muted">{clause.doc}</p>
           {clause.text}
         </div>
       )}
 
       {(message.mode || message.note) && (
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[11px] text-muted">
           {message.source === 'policy'
             ? message.mode === 'llm'
               ? `Answered by ${message.provider || 'AI'} from the warranty policy`
@@ -104,7 +104,7 @@ function Message({ message, onAsk, onOpenRepairOrder }) {
               key={s}
               type="button"
               onClick={() => onAsk(s)}
-              className="rounded-full border border-dark-600 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-dark-700"
+              className="rounded-full border border-dark-600 px-2.5 py-1 text-[11px] text-ink-2 hover:bg-dark-700"
             >
               {s}
             </button>
@@ -202,7 +202,7 @@ export default function AskAutoResolve() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#00C3B4] px-4 py-3 text-sm font-semibold text-[#0b1f1d] shadow-lg shadow-black/30 transition-transform hover:scale-105"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-brand-500 px-4 py-3 text-sm font-semibold text-brand-950 shadow-lg shadow-paper-0/30 transition-transform hover:scale-105"
           title="Ask AutoResolve (Ctrl+K)"
         >
           <Sparkles size={18} />
@@ -211,15 +211,15 @@ export default function AskAutoResolve() {
       )}
 
       {open && (
-        <div className="fixed bottom-4 right-4 z-50 flex h-[min(640px,calc(100vh-2rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-dark-600 bg-dark-800 shadow-2xl shadow-black/40">
+        <div className="fixed bottom-4 right-4 z-50 flex h-[min(640px,calc(100vh-2rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-dark-600 bg-dark-800 shadow-paper-0/40">
           <header className="flex items-center justify-between border-b border-dark-700 px-4 py-3">
             <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#00C3B4]/15 text-[#00C3B4]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500/15 text-brand-500">
                 <Sparkles size={17} />
               </span>
               <div>
-                <p className="text-sm font-semibold text-white">Ask AutoResolve</p>
-                <p className="text-[11px] text-slate-400">Live answers about your dealership</p>
+                <p className="text-sm font-semibold text-ink">Ask AutoResolve</p>
+                <p className="text-[11px] text-muted">Live answers about your dealership</p>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -227,7 +227,7 @@ export default function AskAutoResolve() {
                 <button
                   type="button"
                   onClick={() => setMessages([])}
-                  className="rounded-lg p-2 text-slate-400 hover:bg-dark-700 hover:text-white"
+                  className="rounded-lg p-2 text-muted hover:bg-dark-700 hover:text-ink"
                   title="Clear conversation"
                 >
                   <Trash2 size={15} />
@@ -236,7 +236,7 @@ export default function AskAutoResolve() {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-dark-700 hover:text-white"
+                className="rounded-lg p-2 text-muted hover:bg-dark-700 hover:text-ink"
                 title="Close (Esc)"
               >
                 <X size={17} />
@@ -247,7 +247,7 @@ export default function AskAutoResolve() {
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             {messages.length === 0 && (
               <div className="space-y-3">
-                <p className="text-sm text-slate-300">
+                <p className="text-sm text-ink-2">
                   Ask about blocked jobs, parts, deliveries, approvals or today&apos;s schedule.
                   I read live data; you stay in charge of every change.
                 </p>
@@ -257,7 +257,7 @@ export default function AskAutoResolve() {
                       key={s}
                       type="button"
                       onClick={() => ask(s)}
-                      className="rounded-full border border-dark-600 px-3 py-1.5 text-xs text-slate-200 hover:border-[#00C3B4]/50 hover:bg-dark-700"
+                      className="rounded-full border border-dark-600 px-3 py-1.5 text-xs text-ink hover:border-brand-500/50 hover:bg-dark-700"
                     >
                       {s}
                     </button>
@@ -276,15 +276,15 @@ export default function AskAutoResolve() {
             ))}
 
             {busy && (
-              <p className="flex items-center gap-2 text-xs text-slate-400">
-                <Loader2 size={14} className="animate-spin" /> Checking live data...
+              <p className="flex items-center gap-2 text-xs text-muted">
+                <Loader2 size={14} className="animate-spin" /> Checking live data…
               </p>
             )}
             <div ref={endRef} />
           </div>
 
           <form onSubmit={submit} className="border-t border-dark-700 p-3">
-            <div className="flex items-end gap-2 rounded-xl border border-dark-600 bg-dark-900 px-3 py-2 focus-within:border-[#00C3B4]/60">
+            <div className="flex items-end gap-2 rounded-xl border border-dark-600 bg-dark-900 px-3 py-2 focus-within:border-brand-500/60">
               <textarea
                 ref={inputRef}
                 rows={1}
@@ -297,13 +297,13 @@ export default function AskAutoResolve() {
                     ask();
                   }
                 }}
-                placeholder="Ask a question..."
-                className="max-h-28 flex-1 resize-none bg-transparent text-sm text-white outline-none placeholder:text-slate-500"
+                placeholder="Ask a question…"
+                className="max-h-28 flex-1 resize-none bg-transparent text-sm text-ink outline-none placeholder:text-muted"
               />
               <button
                 type="submit"
                 disabled={busy || !input.trim()}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#00C3B4] text-[#0b1f1d] disabled:opacity-40"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-brand-950 disabled:opacity-40"
                 title="Send"
               >
                 <ArrowUp size={16} />

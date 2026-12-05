@@ -127,14 +127,14 @@ export default function Inventory() {
       accessor: 'part',
       render: row => (
         <div>
-          <p className="font-semibold text-white">
+          <p className="font-semibold text-ink">
             {getPartName(row)}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted">
             Part No: {getPartNumber(row)}
           </p>
           {getPart(row).category && (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-muted">
               {getPart(row).category}
             </p>
           )}
@@ -149,7 +149,7 @@ export default function Inventory() {
 
         return (
           <div>
-            <p className="text-slate-200">
+            <p className="text-ink">
               {dealership.name ||
                 dealership.dealershipName ||
                 (typeof row.dealership === 'string'
@@ -157,7 +157,7 @@ export default function Inventory() {
                   : 'N/A')}
             </p>
             {dealership.location && (
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-muted">
                 {dealership.location}
               </p>
             )}
@@ -169,7 +169,7 @@ export default function Inventory() {
       header: 'Total Stock',
       accessor: 'quantity',
       render: row => (
-        <span className="font-semibold text-white">
+        <span className="font-semibold text-ink">
           {Number(row.quantity || 0)}
         </span>
       )
@@ -178,7 +178,7 @@ export default function Inventory() {
       header: 'Reserved',
       accessor: 'reserved',
       render: row => (
-        <span className="font-medium text-yellow-400">
+        <span className="font-medium text-warning">
           {Number(row.reservedQuantity || 0)}
         </span>
       )
@@ -192,10 +192,10 @@ export default function Inventory() {
         return (
           <span className={`font-bold ${
             available === 0
-              ? 'text-red-400'
+              ? 'text-error'
               : available <= 5
-              ? 'text-yellow-400'
-              : 'text-emerald-400'
+              ? 'text-warning'
+              : 'text-success'
           }`}>
             {available}
           </span>
@@ -216,29 +216,29 @@ export default function Inventory() {
       title: 'Inventory Records',
       value: data.length,
       icon: Package,
-      iconColor: 'text-blue-400'
+      iconColor: 'text-brand-400'
     },
     {
       title: 'Total Stock Units',
       value: totalStock,
       icon: Boxes,
-      iconColor: 'text-cyan-400'
+      iconColor: 'text-brand-400'
     },
     {
       title: 'Available Units',
       value: totalAvailable,
       subtitle: `${totalReserved} units reserved`,
       icon: Package,
-      iconColor: 'text-emerald-400',
-      valueColor: 'text-emerald-400'
+      iconColor: 'text-success',
+      valueColor: 'text-success'
     },
     {
       title: 'Stock Alerts',
       value: lowStockCount + outOfStockCount,
-      subtitle: `${lowStockCount} low stock  ·  ${outOfStockCount} out of stock`,
+      subtitle: `${lowStockCount} low stock · ${outOfStockCount} out of stock`,
       icon: AlertTriangle,
-      iconColor: 'text-yellow-400',
-      valueColor: 'text-yellow-400'
+      iconColor: 'text-warning',
+      valueColor: 'text-warning'
     }
   ];
 
@@ -247,10 +247,10 @@ export default function Inventory() {
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+          <h1 className="page-title">
             Local & Network Inventory
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             Monitor spare parts, dealership stock and availability
           </p>
         </div>
@@ -258,7 +258,7 @@ export default function Inventory() {
         <button
           onClick={() => loadInventory(true)}
           disabled={refreshing}
-          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm font-medium text-white transition-all hover:border-dark-500 hover:bg-dark-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-dark-500 hover:bg-dark-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw
             size={16}
@@ -275,23 +275,23 @@ export default function Inventory() {
           return (
             <div
               key={card.title}
-              className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-dark-500 hover:shadow-lg"
+              className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm transition duration-200 hover:border-dark-500 "
             >
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-slate-400">
+                <p className="text-sm font-medium text-muted">
                   {card.title}
                 </p>
                 <Icon className={card.iconColor} size={21} />
               </div>
 
               <p className={`mt-3 text-3xl font-bold tracking-tight ${
-                card.valueColor || 'text-white'
+                card.valueColor || 'text-ink'
               }`}>
                 {card.value}
               </p>
 
               {card.subtitle && (
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-muted">
                   {card.subtitle}
                 </p>
               )}
@@ -304,20 +304,20 @@ export default function Inventory() {
         <div className="relative min-w-[220px] flex-1">
           <Search
             size={17}
-            className="absolute left-3 top-3 text-slate-400"
+            className="absolute left-3 top-3 text-muted"
           />
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search part or dealership..."
-            className="w-full rounded-lg border border-dark-700 bg-dark-800 py-2.5 pl-10 pr-4 text-sm text-white outline-none transition-colors placeholder:text-slate-500 focus:border-blue-500"
+            placeholder="Search part or dealership…"
+            className="card w-full py-2.5 pl-10 pr-4 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-brand-500"
           />
         </div>
 
         <select
           value={filter}
           onChange={e => setFilter(e.target.value)}
-          className="rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm text-white outline-none transition-colors focus:border-blue-500"
+          className="card px-4 py-2.5 text-sm text-ink outline-none transition-colors focus:border-brand-500"
         >
           <option value="All">All Stock</option>
           <option value="In Stock">In Stock</option>
@@ -326,18 +326,18 @@ export default function Inventory() {
         </select>
       </div>
 
-      <div className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm">
+      <div className="card p-5">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-semibold text-white">
+            <h2 className="section-title">
               Inventory Details
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-muted">
               Stock availability across dealership locations
             </p>
           </div>
 
-          <span className="rounded-md border border-dark-700 bg-dark-900 px-3 py-1.5 text-xs font-medium text-slate-400">
+          <span className="rounded-md border border-dark-700 bg-dark-900 px-3 py-1.5 text-xs font-medium text-muted">
             {filteredData.length} records
           </span>
         </div>
@@ -350,7 +350,7 @@ export default function Inventory() {
         />
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted">
         Available stock = Total stock - Reserved stock. Low stock is defined
         as 5 or fewer available units.
       </p>

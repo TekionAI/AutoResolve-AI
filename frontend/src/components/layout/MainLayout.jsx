@@ -11,10 +11,10 @@ export default function MainLayout() {
   const toggle = () => setSidebarOpen(prev => !prev);
 
   return (
-    <div className="flex h-screen bg-[#111827] overflow-hidden font-sans text-slate-100">
+    <div className="flex h-screen bg-dark-900 overflow-hidden font-sans text-ink">
       <Sidebar isOpen={sidebarOpen} toggle={toggle} />
 
-      <div className="flex-1 flex flex-col h-full min-w-0 relative bg-[#111827]">
+      <div className="flex-1 flex flex-col h-full min-w-0 relative bg-dark-900">
         <Topbar toggleSidebar={toggle} />
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 custom-scrollbar relative">

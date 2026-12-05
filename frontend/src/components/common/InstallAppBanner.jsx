@@ -38,11 +38,11 @@ export default function InstallAppBanner() {
   };
 
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-blue-500/30 bg-blue-500/10 p-4 md:hidden">
-      <Smartphone className="h-6 w-6 shrink-0 text-blue-400" />
+    <div className="flex items-center gap-3 rounded-xl border border-brand-500/30 bg-brand-500/10 p-4 md:hidden">
+      <Smartphone className="h-6 w-6 shrink-0 text-brand-400" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-white">Put My Jobs on your home screen</p>
-        <p className="mt-0.5 text-xs text-slate-400">
+        <p className="text-sm font-semibold text-ink">Put My Jobs on your home screen</p>
+        <p className="mt-0.5 text-xs text-muted">
           {canInstall
             ? 'Opens full screen, like an app.'
             : 'Tap the Share button, then “Add to Home Screen”.'}
@@ -51,12 +51,12 @@ export default function InstallAppBanner() {
       {canInstall && (
         <button
           onClick={promptInstall}
-          className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-500"
+          className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-brand-ink hover:bg-brand-400"
         >
           Install
         </button>
       )}
-      <button onClick={dismiss} aria-label="Dismiss" className="p-1 text-slate-400 hover:text-white">
+      <button onClick={dismiss} aria-label="Dismiss" className="p-1 text-muted hover:text-ink">
         <X className="h-4 w-4" />
       </button>
     </div>

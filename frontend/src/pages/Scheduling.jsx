@@ -44,13 +44,13 @@ const formatDateTime = (value) => {
 const getStatusStyle = (status) => {
   switch (status) {
     case 'Applied':
-      return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+      return 'bg-success/10 text-success border-success/30';
     case 'Approved':
-      return 'bg-blue-500/10 text-blue-400 border-blue-500/30';
+      return 'bg-brand-500/10 text-brand-400 border-brand-500/30';
     case 'Outdated':
-      return 'bg-slate-500/10 text-slate-400 border-slate-500/30';
+      return 'bg-muted/10 text-muted border-muted/30';
     default:
-      return 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+      return 'bg-warning/10 text-warning border-warning/30';
   }
 };
 
@@ -283,10 +283,10 @@ export default function Scheduling() {
       >
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="font-semibold text-white">
+            <p className="font-semibold text-ink">
               Schedule Optimization
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-muted">
               Recommendation ID: {item._id}
             </p>
           </div>
@@ -301,8 +301,8 @@ export default function Scheduling() {
         </div>
 
         {isOutdated && (
-          <div className="rounded-lg border border-slate-500/20 bg-slate-500/5 p-3">
-            <p className="text-sm text-slate-400">
+          <div className="rounded-lg border border-muted/20 bg-muted/5 p-3">
+            <p className="text-sm text-muted">
               This recommendation is no longer actionable because the
               original repair order is no longer waiting for parts.
             </p>
@@ -310,40 +310,40 @@ export default function Scheduling() {
         )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-red-500/20 bg-dark-900 p-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-red-400">
+          <div className="rounded-xl border border-error/20 bg-dark-900 p-4">
+            <p className="mb-2 text-xs font-semibold text-error">
               {isApplied || isOutdated
                 ? 'Original Blocked Repair Order'
                 : 'Blocked Repair Order'}
             </p>
 
-            <h3 className="font-bold text-white">
+            <h3 className="card-title">
               {blockedRO?.roNumber || 'Repair order'}
             </h3>
 
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-muted">
               {blockedRO?.customer?.name || 'Customer details unavailable'}
             </p>
 
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-muted">
               Current status: {blockedRO?.status || 'Unavailable'}
             </p>
           </div>
 
-          <div className="rounded-xl border border-emerald-500/20 bg-dark-900 p-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-400">
+          <div className="rounded-xl border border-success/20 bg-dark-900 p-4">
+            <p className="mb-2 text-xs font-semibold text-success">
               {isApplied ? 'Scheduled Repair Order' : 'Ready to Move Forward'}
             </p>
 
-            <h3 className="font-bold text-white">
+            <h3 className="card-title">
               {readyRO?.roNumber || 'Repair order'}
             </h3>
 
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-muted">
               {readyRO?.customer?.name || 'Customer details unavailable'}
             </p>
 
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-muted">
               {readyRO?.priority || 'Priority unavailable'} Priority
             </p>
           </div>
@@ -351,12 +351,12 @@ export default function Scheduling() {
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-lg border border-dark-700 bg-dark-900/60 p-4">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
+            <div className="flex items-center gap-2 text-xs text-muted">
               <User size={15} />
               Technician
             </div>
 
-            <p className="mt-2 break-all text-sm font-medium text-white">
+            <p className="mt-2 break-all text-sm font-medium text-ink">
               {typeof proposed.technician === 'object'
                 ? proposed.technician?.name || technicianId
                 : technicianId || 'Not available'}
@@ -364,12 +364,12 @@ export default function Scheduling() {
           </div>
 
           <div className="rounded-lg border border-dark-700 bg-dark-900/60 p-4">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
+            <div className="flex items-center gap-2 text-xs text-muted">
               <Wrench size={15} />
               Service Bay
             </div>
 
-            <p className="mt-2 break-all text-sm font-medium text-white">
+            <p className="mt-2 break-all text-sm font-medium text-ink">
               {typeof proposed.serviceBay === 'object'
                 ? proposed.serviceBay?.bayNumber || bayId
                 : bayId || 'Not available'}
@@ -377,33 +377,33 @@ export default function Scheduling() {
           </div>
 
           <div className="rounded-lg border border-dark-700 bg-dark-900/60 p-4">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
+            <div className="flex items-center gap-2 text-xs text-muted">
               <Clock size={15} />
               {isApplied ? 'Actual Start' : 'Proposed Start'}
             </div>
 
-            <p className="mt-2 text-sm font-medium text-white">
+            <p className="mt-2 text-sm font-medium text-ink">
               {formatDateTime(displayedStart)}
             </p>
           </div>
         </div>
 
-        <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-blue-400">
+        <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-4">
+          <p className="mb-2 text-xs font-semibold text-brand-400">
             AI Explanation
           </p>
 
-          <p className="text-sm leading-relaxed text-slate-300">
+          <p className="text-sm leading-relaxed text-ink-2">
             {item.explanation || 'No explanation provided.'}
           </p>
 
-          <p className="mt-3 text-xs text-slate-400">
+          <p className="mt-3 text-xs text-muted">
             {isApplied ? 'Actual completion' : 'Proposed completion'}:{' '}
             {formatDateTime(displayedEnd)}
           </p>
 
           {isApplied && actualSchedule && (
-            <p className="mt-2 flex items-center gap-2 text-xs font-medium text-emerald-400">
+            <p className="mt-2 flex items-center gap-2 text-xs font-medium text-success">
               <CheckCircle size={14} />
               Confirmed in service schedules
             </p>
@@ -412,36 +412,36 @@ export default function Scheduling() {
 
         {/* Task #25: the stalled order's own return booking */}
         {(proposed.returnSlot?.proposedStart || proposed.returnSlot?.note) && (
-          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-400">
+          <div className="rounded-xl border border-warning/20 bg-warning/5 p-4">
+            <p className="mb-2 text-xs font-semibold text-warning">
               Then: {blockedRO?.roNumber || 'stalled order'} returns after its parts arrive
             </p>
 
             {proposed.returnSlot?.proposedStart ? (
               <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-4">
                 <div>
-                  <p className="text-xs text-slate-500">Parts expected</p>
-                  <p className="text-slate-200">{formatDateTime(proposed.returnSlot.partsEta)}</p>
+                  <p className="text-xs text-muted">Parts expected</p>
+                  <p className="text-ink">{formatDateTime(proposed.returnSlot.partsEta)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Return slot</p>
-                  <p className="text-slate-200">{formatDateTime(proposed.returnSlot.proposedStart)}</p>
+                  <p className="text-xs text-muted">Return slot</p>
+                  <p className="text-ink">{formatDateTime(proposed.returnSlot.proposedStart)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Technician</p>
-                  <p className="text-slate-200">
+                  <p className="text-xs text-muted">Technician</p>
+                  <p className="text-ink">
                     {proposed.returnSlot.technician?.name || 'Assigned'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Bay</p>
-                  <p className="text-slate-200">
+                  <p className="text-xs text-muted">Bay</p>
+                  <p className="text-ink">
                     {proposed.returnSlot.serviceBay?.bayNumber || 'Assigned'}
                   </p>
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-ink-2">
                 {proposed.returnSlot.note.charAt(0).toUpperCase() + proposed.returnSlot.note.slice(1)}.
               </p>
             )}
@@ -454,10 +454,10 @@ export default function Scheduling() {
               <button
                 onClick={() => approveRecommendation(item._id)}
                 disabled={actionLoading === item._id}
-                className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <CheckCircle size={16} />
-                {actionLoading === item._id ? 'Processing...' : 'Approve'}
+                {actionLoading === item._id ? 'Processing…' : 'Approve'}
               </button>
             )}
 
@@ -465,10 +465,10 @@ export default function Scheduling() {
               <button
                 onClick={() => applyRecommendation(item._id)}
                 disabled={actionLoading === item._id}
-                className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg bg-success px-4 py-2 text-sm font-semibold text-paper-0 transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <CheckCircle size={16} />
-                {actionLoading === item._id ? 'Applying...' : 'Apply Schedule'}
+                {actionLoading === item._id ? 'Applying…' : 'Apply Schedule'}
               </button>
             )}
           </div>
@@ -476,7 +476,7 @@ export default function Scheduling() {
 
         {isApplied && (
           <div className="flex justify-end border-t border-dark-700 pt-4">
-            <span className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
+            <span className="flex items-center gap-2 text-sm font-semibold text-success">
               <CheckCircle size={17} />
               Schedule Successfully Applied
             </span>
@@ -490,39 +490,39 @@ export default function Scheduling() {
     {
       label: 'Active Schedules',
       value: activeSchedules.length,
-      color: 'text-white',
+      color: 'text-ink',
       icon: CalendarClock
     },
     {
       label: 'Pending Approval',
       value: pendingCount,
-      color: 'text-amber-400',
+      color: 'text-warning',
       icon: Clock
     },
     {
       label: 'Approved',
       value: approvedCount,
-      color: 'text-blue-400',
+      color: 'text-brand-400',
       icon: CheckCircle
     },
     {
       label: 'Applied',
       value: appliedCount,
-      color: 'text-emerald-400',
+      color: 'text-success',
       icon: CheckCircle
     }
   ];
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-white">
-            <CalendarClock className="text-blue-400" />
+          <h1 className="page-title flex items-center gap-3">
+            <CalendarClock className="text-brand-400" />
             Smart Scheduling
           </h1>
 
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="mt-2 text-sm text-muted">
             AI-powered repair order sequencing and service bay allocation
           </p>
         </div>
@@ -530,7 +530,7 @@ export default function Scheduling() {
         <button
           onClick={runOptimization}
           disabled={optimizing || !dealershipId}
-          className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-500 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-brand-ink shadow-sm transition hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {optimizing ? (
             <RefreshCw size={18} className="animate-spin" />
@@ -538,7 +538,7 @@ export default function Scheduling() {
             <Zap size={18} />
           )}
 
-          {optimizing ? 'Optimizing...' : 'Run AI Optimization'}
+          {optimizing ? 'Optimizing…' : 'Run AI Optimization'}
         </button>
       </div>
 
@@ -549,10 +549,10 @@ export default function Scheduling() {
           return (
             <div
               key={card.label}
-              className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-dark-500 hover:shadow-lg"
+              className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm transition duration-200 hover:border-dark-500 "
             >
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-slate-400">
+                <p className="text-sm font-medium text-muted">
                   {card.label}
                 </p>
                 <Icon size={20} className={card.color} />
@@ -574,26 +574,26 @@ export default function Scheduling() {
         bays={serviceBays}
       />
 
-      <section className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800 shadow-sm">
+      <section className="card overflow-hidden">
         <div className="border-b border-dark-700 p-5">
-          <h2 className="text-lg font-semibold text-white">
+          <h2 className="section-title">
             Active AI Scheduling Recommendations
           </h2>
 
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-muted">
             Review actionable recommendations for repair orders currently waiting for parts.
           </p>
         </div>
 
         {activeRecommendations.length === 0 ? (
           <div className="px-5 py-16 text-center">
-            <CheckCircle className="mx-auto mb-3 text-emerald-400" size={36} />
+            <CheckCircle className="mx-auto mb-3 text-success" size={36} />
 
-            <h3 className="font-semibold text-white">
+            <h3 className="card-title">
               No active recommendations
             </h3>
 
-            <p className="mt-2 text-sm text-slate-400">
+            <p className="mt-2 text-sm text-muted">
               There are currently no actionable scheduling recommendations.
               Run AI optimization to identify new opportunities.
             </p>
@@ -607,35 +607,35 @@ export default function Scheduling() {
         )}
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800 shadow-sm">
+      <section className="card overflow-hidden">
         <details>
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 transition-colors hover:bg-dark-700/30">
             <div className="flex items-center gap-3">
-              <History className="text-slate-400" size={21} />
+              <History className="text-muted" size={21} />
 
               <div>
-                <h2 className="text-lg font-semibold text-white">
+                <h2 className="section-title">
                   Recommendation History
                 </h2>
 
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="mt-1 text-sm text-muted">
                   Applied recommendations and outdated recommendations
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="rounded-full bg-dark-900 px-3 py-1 text-xs text-slate-300">
+              <span className="rounded-full bg-dark-900 px-3 py-1 text-xs text-ink-2">
                 {historyRecommendations.length} records
               </span>
 
-              <ChevronDown className="text-slate-400" size={20} />
+              <ChevronDown className="text-muted" size={20} />
             </div>
           </summary>
 
           <div className="border-t border-dark-700">
             {historyRecommendations.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-400">
+              <p className="py-10 text-center text-sm text-muted">
                 No recommendation history available yet.
               </p>
             ) : (
@@ -653,25 +653,25 @@ export default function Scheduling() {
         </details>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800 shadow-sm">
+      <section className="card overflow-hidden">
         <div className="border-b border-dark-700 p-5">
-          <h2 className="text-lg font-semibold text-white">
+          <h2 className="section-title">
             Existing Service Schedules
           </h2>
 
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-muted">
             Schedules currently recorded in the system.
           </p>
         </div>
 
         {schedules.length === 0 ? (
-          <p className="py-10 text-center text-sm text-slate-400">
+          <p className="py-10 text-center text-sm text-muted">
             No schedules found.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-dark-900 text-xs uppercase tracking-wide text-slate-400">
+              <thead className="bg-dark-900 text-xs text-muted">
                 <tr>
                   <th className="whitespace-nowrap px-5 py-4">Repair Order</th>
                   <th className="whitespace-nowrap px-5 py-4">Technician</th>
@@ -686,9 +686,9 @@ export default function Scheduling() {
                 {schedules.map((schedule) => (
                   <tr
                     key={schedule._id}
-                    className="text-slate-300 transition-colors hover:bg-dark-700/30"
+                    className="text-ink-2 transition-colors hover:bg-dark-700/30"
                   >
-                    <td className="whitespace-nowrap px-5 py-4 font-semibold text-blue-400">
+                    <td className="whitespace-nowrap px-5 py-4 font-semibold text-brand-400">
                       {schedule.repairOrder?.roNumber ||
                         getId(schedule.repairOrder)}
                     </td>
@@ -712,7 +712,7 @@ export default function Scheduling() {
                     </td>
 
                     <td className="whitespace-nowrap px-5 py-4">
-                      <span className="inline-flex rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-400">
+                      <span className="inline-flex rounded-full border border-brand-500/20 bg-brand-500/10 px-3 py-1 text-xs font-medium text-brand-400">
                         {schedule.status}
                       </span>
                     </td>

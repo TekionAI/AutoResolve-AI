@@ -54,17 +54,17 @@ export default function SkillsInput({ value = [], onChange, suggestions = [] }) 
 
   return (
     <div>
-      <div className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-dark-700 bg-dark-900 px-2 py-1.5 focus-within:border-blue-500">
+      <div className="rounded-lg border border-rule-2 bg-paper flex min-h-[44px] flex-wrap items-center gap-2 px-2 py-1.5 focus-within:border-brand-500">
         {value.map((skill) => (
           <span
             key={skill}
-            className="flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-1 text-xs font-medium text-blue-300"
+            className="flex items-center gap-1 rounded-md bg-brand-500/10 px-2 py-1 text-xs font-medium text-brand-300"
           >
             {skill}
             <button
               type="button"
               onClick={() => remove(skill)}
-              className="text-blue-300/70 hover:text-white"
+              className="text-brand-300/70 hover:text-ink"
               aria-label={`Remove ${skill}`}
             >
               <X size={12} />
@@ -77,8 +77,8 @@ export default function SkillsInput({ value = [], onChange, suggestions = [] }) 
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           onBlur={() => add(text)}
-          placeholder={value.length ? 'Add another...' : 'e.g. Brake Service, Engine'}
-          className="min-w-[140px] flex-1 bg-transparent px-1 py-1 text-sm text-white outline-none placeholder:text-slate-500"
+          placeholder={value.length ? 'Add another…' : 'e.g. Brake Service, Engine'}
+          className="min-w-[140px] flex-1 bg-transparent px-1 py-1 text-sm text-ink outline-none placeholder:text-muted"
         />
         <datalist id={listId}>
           {unused.map((s) => (
@@ -94,7 +94,7 @@ export default function SkillsInput({ value = [], onChange, suggestions = [] }) 
               key={s}
               type="button"
               onClick={() => add(s)}
-              className="rounded-md border border-dark-700 px-2 py-0.5 text-xs text-slate-400 hover:border-blue-500/50 hover:text-blue-300"
+              className="rounded-md border border-dark-700 px-2 py-0.5 text-xs text-muted hover:border-brand-500/50 hover:text-brand-300"
             >
               + {s}
             </button>

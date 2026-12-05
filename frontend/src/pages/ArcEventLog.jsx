@@ -27,10 +27,10 @@ const FILTERS = [
 ];
 
 const STATUS_STYLE = {
-  delivered: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+  delivered: 'bg-success/15 text-success border-success/40',
   received: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
-  logged: 'bg-slate-500/15 text-slate-300 border-slate-500/40',
-  failed: 'bg-red-500/15 text-red-300 border-red-500/40',
+  logged: 'bg-muted/15 text-ink-2 border-muted/40',
+  failed: 'bg-error/15 text-error border-error/40',
 };
 
 const when = (value) =>
@@ -102,11 +102,11 @@ export default function ArcEventLog() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-white">
-            <Webhook className="h-6 w-6 text-blue-400" />
+          <h1 className="page-title flex items-center gap-2">
+            <Webhook className="h-6 w-6 text-brand-400" />
             ARC Event Log
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="page-subtitle">
             Two-way Tekion ARC integration: repair orders ARC sends us, and the signed events
             the agent sends back.
           </p>
@@ -114,7 +114,7 @@ export default function ArcEventLog() {
         <button
           type="button"
           onClick={load}
-          className="inline-flex items-center gap-2 rounded-lg border border-dark-600 bg-dark-800 px-3 py-2 text-sm text-slate-200 hover:bg-dark-700"
+          className="inline-flex items-center gap-2 rounded-lg border border-dark-600 bg-dark-800 px-3 py-2 text-sm text-ink hover:bg-dark-700"
         >
           <RefreshCw className="h-4 w-4" /> Refresh
         </button>
@@ -123,8 +123,8 @@ export default function ArcEventLog() {
       <div
         className={`rounded-lg border px-4 py-3 text-sm ${
           data.outboundConfigured
-            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-            : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+            ? 'border-success/30 bg-success/10 text-success'
+            : 'border-warning/30 bg-warning/10 text-warning'
         }`}
       >
         {data.outboundConfigured
@@ -141,9 +141,9 @@ export default function ArcEventLog() {
           ['Failed', failed],
           ['Received from ARC', received],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-dark-700 bg-dark-800 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-400">{label}</p>
-            <p className="mt-1 text-2xl font-semibold text-white">{value}</p>
+          <div key={label} className="card p-4">
+            <p className="text-xs text-muted">{label}</p>
+            <p className="mt-1 text-2xl font-semibold text-ink">{value}</p>
           </div>
         ))}
       </div>
@@ -156,8 +156,8 @@ export default function ArcEventLog() {
             onClick={() => setFilter(f.key)}
             className={`rounded-full border px-3 py-1 text-sm ${
               filter === f.key
-                ? 'border-blue-500 bg-blue-500/20 text-white'
-                : 'border-dark-600 text-slate-400 hover:text-white'
+                ? 'border-brand-500 bg-brand-500/20 text-ink'
+                : 'border-dark-600 text-muted hover:text-ink'
             }`}
           >
             {f.label}
@@ -165,9 +165,9 @@ export default function ArcEventLog() {
         ))}
       </div>
 
-      <section className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800">
+      <section className="card overflow-hidden">
         {shown.length === 0 ? (
-          <p className="p-6 text-sm text-slate-400">
+          <p className="p-6 text-sm text-muted">
             No events yet. Change a part&apos;s ETA, apply a schedule plan or send a repair order
             from ARC to see them here.
           </p>
@@ -181,21 +181,21 @@ export default function ArcEventLog() {
                     <button
                       type="button"
                       onClick={() => setOpen(expanded ? null : e.id)}
-                      className="text-slate-400 hover:text-white disabled:opacity-30"
+                      className="text-muted hover:text-ink disabled:opacity-30"
                       disabled={!e.body}
                       aria-label={expanded ? 'Hide payload' : 'Show payload'}
                     >
                       {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     </button>
                     {e.direction === 'out' ? (
-                      <ArrowUpRight className="h-4 w-4 text-blue-400" title="Sent to ARC" />
+                      <ArrowUpRight className="h-4 w-4 text-brand-400" title="Sent to ARC" />
                     ) : (
-                      <ArrowDownLeft className="h-4 w-4 text-sky-400" title="From ARC" />
+                      <ArrowDownLeft className="h-4 w-4 text-brand-400" title="From ARC" />
                     )}
-                    <code className="rounded bg-dark-900 px-2 py-0.5 text-xs text-slate-200">
+                    <code className="rounded bg-dark-900 px-2 py-0.5 text-xs text-ink">
                       {e.eventType}
                     </code>
-                    {e.roNumber && <span className="text-sm text-white">{e.roNumber}</span>}
+                    {e.roNumber && <span className="text-sm text-ink">{e.roNumber}</span>}
                     <span
                       className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_STYLE[e.status] || STATUS_STYLE.logged}`}
                     >
@@ -203,30 +203,30 @@ export default function ArcEventLog() {
                       {e.responseStatus ? ` · HTTP ${e.responseStatus}` : ''}
                     </span>
                     {e.signed ? (
-                      <ShieldCheck className="h-4 w-4 text-emerald-400" title="Signed (HMAC-SHA256)" />
+                      <ShieldCheck className="h-4 w-4 text-success" title="Signed (HMAC-SHA256)" />
                     ) : (
-                      <ShieldAlert className="h-4 w-4 text-amber-400" title="Not signed" />
+                      <ShieldAlert className="h-4 w-4 text-warning" title="Not signed" />
                     )}
-                    <span className="ml-auto text-xs text-slate-500">{when(e.at)}</span>
+                    <span className="ml-auto text-xs text-muted">{when(e.at)}</span>
                     {user?.role === 'Manager' && e.direction === 'out' && e.status === 'failed' && (
                       <button
                         type="button"
                         onClick={() => retry(e.id)}
                         disabled={retrying === e.id}
-                        className="rounded-md border border-dark-600 px-2 py-1 text-xs text-slate-200 hover:bg-dark-700 disabled:opacity-50"
+                        className="rounded-md border border-dark-600 px-2 py-1 text-xs text-ink hover:bg-dark-700 disabled:opacity-50"
                       >
                         {retrying === e.id ? 'Retrying…' : 'Retry'}
                       </button>
                     )}
                   </div>
-                  {e.summary && <p className="mt-2 pl-11 text-sm text-slate-300">{e.summary}</p>}
+                  {e.summary && <p className="mt-2 pl-11 text-sm text-ink-2">{e.summary}</p>}
                   {e.lastError && e.status === 'failed' && (
-                    <p className="mt-1 pl-11 text-xs text-red-300">
+                    <p className="mt-1 pl-11 text-xs text-error">
                       {e.lastError} (attempts: {e.attempts})
                     </p>
                   )}
                   {expanded && e.body && (
-                    <pre className="mt-3 ml-11 max-h-72 overflow-auto rounded-lg bg-dark-900 p-3 text-xs text-slate-300">
+                    <pre className="mt-3 ml-11 max-h-72 overflow-auto rounded-lg bg-dark-900 p-3 text-xs text-ink-2">
                       {pretty(e.body)}
                     </pre>
                   )}

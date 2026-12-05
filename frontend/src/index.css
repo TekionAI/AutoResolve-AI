@@ -1,9 +1,67 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: restyle
+ * paper: oklch(21% 0.032 265) · accent: oklch(73.5% 0.129 185) · display: Inter · body: Inter
+ * nav: kept (sidebar and top bar) · signature: kept (the before/after schedule and the repair-order timeline) · states: loading, empty, error, full where the screens have logic for them
+ * axes: dark-slate/inter/teal · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P3 H- E3 S4 R4 V3 · weakest: E, the screens keep their own layouts (restyle depth); the system is now one set of tokens, one card, one type scale */
+/* Hallmark · waive 28b · the video only appears after the receiver taps Scan, inside the Receiving modal, never the first screen · it is the live camera feed for barcode scanning, so there is no still frame to show before the camera starts */
+/* Hallmark · dismissed 49 · the three long labels are full-width disclosure rows (agent trace, timeline steps, learned suppliers) that are meant to wrap on a phone */
+/* Hallmark · dismissed 70 · Stock received, Part reserved and the signed-up date are all shown only after an awaited API call returns, so each success has a real request behind it */
+@import "./tokens.css";
+@import "./base.css" layer(base);
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer base { body { @apply bg-dark-900 text-slate-200 antialiased; } }
+/*
+ * #62: the shared look. Pages use these classes instead of repeating long
+ * utility strings, so every page has the same cards, headings and buttons.
+ *   Type: page title 24px · section 18px · card title 16px · body 14px · caption 12px (1.2 ratio)
+ *   Space: cards p-5 (p-6 on md and up) · 24px between page sections
+ *   Accent: the primary action, the current selection and live state, nothing else
+ */
+@layer base {
+  body { @apply bg-paper font-sans text-ink-2 antialiased; }
+  h1, h2, h3, h4 { @apply font-display text-ink; }
+  /* app screens: headings sit in toolbars and card headers, so no reading-measure cap and normal leading */
+  h1, h2, h3 { max-width: none; line-height: 1.25; }
+  ::selection { @apply bg-brand-500/30 text-ink; }
+  :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+  /* the pressed state: a 1px settle, no colour change */
+  button:not(:disabled):active, a:active, [role="button"]:active { transform: translateY(1px); }
+}
+
+@layer components {
+  /* surfaces: one card, and a tonal well for grouping inside it (never a second card) */
+  .card { @apply rounded-card border border-rule bg-paper-2; }
+  .card-pad { @apply p-5 md:p-6; }
+  .card-inset { @apply rounded-lg bg-paper/60; }
+
+  /* type */
+  .page-title { @apply text-2xl font-bold tracking-tight text-ink; }
+  .page-subtitle { @apply mt-1 text-sm text-muted; }
+  .section-title { @apply text-lg font-semibold text-ink; }
+  .card-title { @apply text-base font-semibold text-ink; }
+  .label { @apply text-xs font-medium text-muted; }
+
+  /* controls: 36px tall, 44px hit area on touch */
+  .btn {
+    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
+      transition-colors duration-micro ease-out disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary { @apply btn bg-accent font-semibold text-brand-ink hover:bg-brand-400; }
+  .btn-secondary { @apply btn border border-rule-2 bg-paper-3 text-ink hover:bg-rule-2; }
+  .btn-ghost { @apply btn text-ink-2 hover:bg-paper-3 hover:text-ink; }
+  .input {
+    @apply w-full rounded-lg border border-rule-2 bg-paper px-3 py-2 text-sm text-ink placeholder-muted-2
+      transition-colors duration-micro focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30;
+  }
+  .link { @apply font-medium text-brand-300 hover:text-brand-200; }
+  .num { font-variant-numeric: tabular-nums; }
+}
+
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: #0f172a; }
-::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #475569; }
+::-webkit-scrollbar-track { background: var(--color-paper); }
+::-webkit-scrollbar-thumb { background: var(--color-paper-3); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-rule-2); }

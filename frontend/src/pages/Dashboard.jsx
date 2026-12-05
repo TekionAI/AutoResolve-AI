@@ -45,28 +45,28 @@ const formatTime = (date) => {
 };
 
 const statusStyles = {
-  'Ready for Service': 'bg-emerald-500/10 text-emerald-400',
-  'Waiting for Parts': 'bg-red-500/10 text-red-400',
-  'In Progress': 'bg-blue-500/10 text-blue-400',
-  'Completed': 'bg-slate-500/10 text-slate-400',
-  'Created': 'bg-amber-500/10 text-amber-400',
-  'Cancelled': 'bg-slate-500/10 text-slate-400'
+  'Ready for Service': 'bg-success/10 text-success',
+  'Waiting for Parts': 'bg-error/10 text-error',
+  'In Progress': 'bg-brand-500/10 text-brand-400',
+  'Completed': 'bg-muted/10 text-muted',
+  'Created': 'bg-warning/10 text-warning',
+  'Cancelled': 'bg-muted/10 text-muted'
 };
 
 const priorityStyles = {
-  Urgent: 'text-red-400',
-  High: 'text-orange-400',
-  Medium: 'text-amber-400',
-  Low: 'text-emerald-400'
+  Urgent: 'text-error',
+  High: 'text-warning',
+  Medium: 'text-warning',
+  Low: 'text-success'
 };
 
 const statusColors = {
-  'Ready for Service': 'bg-emerald-500',
-  'Waiting for Parts': 'bg-red-500',
-  'In Progress': 'bg-blue-500',
-  'Completed': 'bg-slate-500',
-  'Created': 'bg-amber-500',
-  'Cancelled': 'bg-slate-600'
+  'Ready for Service': 'bg-success',
+  'Waiting for Parts': 'bg-error',
+  'In Progress': 'bg-brand-500',
+  'Completed': 'bg-muted',
+  'Created': 'bg-warning',
+  'Cancelled': 'bg-muted-2'
 };
 
 export default function Dashboard() {
@@ -196,21 +196,17 @@ export default function Dashboard() {
   const totalPriorityOrders = activeOrders.length || 1;
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
 
       {/* Header */}
 
       <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-dark-700">
         <div>
-          <p className="text-blue-400 text-xs font-semibold tracking-widest uppercase">
-            Service Operations
-          </p>
-
-          <h1 className="text-2xl md:text-3xl font-bold text-white mt-2">
+          <h1 className="page-title">
             Operations Dashboard
           </h1>
 
-          <p className="text-slate-400 text-sm mt-1">
+          <p className="page-subtitle">
             Monitor repair orders, parts shortages and workshop activity.
           </p>
         </div>
@@ -222,12 +218,12 @@ export default function Dashboard() {
             disabled={simulating}
             title="Resets the demo day and opens an urgent job that is short on parts"
             className="flex items-center gap-2 px-4 py-2.5 rounded-lg
-              border border-amber-500/60 text-amber-300 hover:bg-amber-500/10
+              border border-warning/60 text-warning hover:bg-warning/10
               disabled:opacity-50 disabled:cursor-not-allowed
-              text-sm font-semibold transition-all duration-200"
+              text-sm font-semibold transition-colors duration-200"
           >
             <Zap size={16} />
-            {simulating ? 'Simulating...' : 'Simulate stall'}
+            {simulating ? 'Simulating…' : 'Simulate stall'}
           </button>
         )}
 
@@ -235,23 +231,23 @@ export default function Dashboard() {
           onClick={() => fetchDashboardData(true)}
           disabled={refreshing}
           className="flex items-center gap-2 px-4 py-2.5 rounded-lg
-            bg-blue-600 hover:bg-blue-500 active:bg-blue-700
+            bg-brand-600 hover:bg-brand-500 active:bg-brand-700
             disabled:opacity-50 disabled:cursor-not-allowed
-            text-white text-sm font-medium shadow-sm
-            transition-all duration-200"
+            text-ink text-sm font-medium shadow-sm
+            transition-colors duration-200"
         >
           <RefreshCw
             size={16}
             className={refreshing ? 'animate-spin' : ''}
           />
-          {refreshing ? 'Refreshing...' : 'Refresh Data'}
+          {refreshing ? 'Refreshing…' : 'Refresh Data'}
         </button>
         </div>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30
-          text-red-400 flex items-center gap-2">
+        <div className="p-4 rounded-xl bg-error/10 border border-error/30
+          text-error flex items-center gap-2">
           <AlertTriangle size={18} />
           {error}
         </div>
@@ -273,25 +269,25 @@ export default function Dashboard() {
         <StatCard
           title="Active Repair Orders"
           value={activeOrders.length}
-          colorClass="border-blue-500/30"
+          colorClass="border-brand-500/30"
         />
 
         <StatCard
           title="Blocked Orders"
           value={blockedOrders.length}
-          colorClass="border-red-500/30 text-red-400"
+          colorClass="border-error/30 text-error"
         />
 
         <StatCard
           title="Ready for Service"
           value={readyOrders.length}
-          colorClass="border-emerald-500/30"
+          colorClass="border-success/30"
         />
 
         <StatCard
           title="Scheduled Jobs"
           value={scheduledJobs.length}
-          colorClass="border-purple-500/30"
+          colorClass="border-brand-500/30"
         />
 
       </div>
@@ -300,16 +296,16 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
 
-        <section className="bg-dark-800 border border-dark-700 rounded-xl p-6 shadow-sm transition-all duration-200 hover:border-dark-500">
+        <section className="bg-dark-800 border border-dark-700 rounded-xl p-6 shadow-sm transition-colors duration-200 hover:border-dark-500">
 
           <div className="flex items-center gap-2 mb-5">
-            <BarChart3 className="text-blue-400" size={20} />
+            <BarChart3 className="text-brand-400" size={20} />
 
             <div>
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="section-title">
                 Repair Order Status
               </h2>
-              <p className="text-slate-400 text-xs mt-1">
+              <p className="text-muted text-xs mt-1">
                 Distribution of all repair orders
               </p>
             </div>
@@ -325,11 +321,11 @@ export default function Dashboard() {
                 <div key={item.status}>
 
                   <div className="flex justify-between text-sm mb-2">
-                    <span className="text-slate-300">
+                    <span className="text-ink-2">
                       {item.status}
                     </span>
 
-                    <span className="text-white font-semibold">
+                    <span className="text-ink font-semibold">
                       {item.count}
                     </span>
                   </div>
@@ -337,13 +333,13 @@ export default function Dashboard() {
                   <div className="w-full h-2.5 bg-dark-900 rounded-full overflow-hidden">
                     <div
                       className={`h-full rounded-full ${
-                        statusColors[item.status] || 'bg-slate-500'
+                        statusColors[item.status] || 'bg-muted'
                       }`}
                       style={{ width: `${percentage}%` }}
                     />
                   </div>
 
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-muted mt-1">
                     {percentage.toFixed(1)}% of total orders
                   </p>
 
@@ -352,7 +348,7 @@ export default function Dashboard() {
             })}
 
             {statusCounts.length === 0 && (
-              <p className="text-slate-400 text-sm">
+              <p className="text-muted text-sm">
                 No repair order data available.
               </p>
             )}
@@ -360,16 +356,16 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="bg-dark-800 border border-dark-700 rounded-xl p-6 shadow-sm transition-all duration-200 hover:border-dark-500">
+        <section className="bg-dark-800 border border-dark-700 rounded-xl p-6 shadow-sm transition-colors duration-200 hover:border-dark-500">
 
           <div className="flex items-center gap-2 mb-5">
-            <TrendingUp className="text-purple-400" size={20} />
+            <TrendingUp className="text-brand-400" size={20} />
 
             <div>
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="section-title">
                 Priority Overview
               </h2>
-              <p className="text-slate-400 text-xs mt-1">
+              <p className="text-muted text-xs mt-1">
                 Active repair orders by priority
               </p>
             </div>
@@ -391,7 +387,7 @@ export default function Dashboard() {
                       {item.priority} Priority
                     </span>
 
-                    <span className="text-white font-semibold text-sm">
+                    <span className="text-ink font-semibold text-sm">
                       {item.count} orders
                     </span>
                   </div>
@@ -400,12 +396,12 @@ export default function Dashboard() {
                     <div
                       className={`h-full rounded-full ${
                         item.priority === 'Urgent'
-                          ? 'bg-red-500'
+                          ? 'bg-error'
                           : item.priority === 'High'
-                          ? 'bg-orange-500'
+                          ? 'bg-warning'
                           : item.priority === 'Medium'
-                          ? 'bg-amber-500'
-                          : 'bg-emerald-500'
+                          ? 'bg-warning'
+                          : 'bg-success'
                       }`}
                       style={{ width: `${percentage}%` }}
                     />
@@ -418,8 +414,8 @@ export default function Dashboard() {
           </div>
 
           <div className="mt-6 pt-4 border-t border-dark-700 flex items-center gap-2">
-            <Users size={17} className="text-slate-400" />
-            <p className="text-xs text-slate-400">
+            <Users size={17} className="text-muted" />
+            <p className="text-xs text-muted">
               Total active orders: {activeOrders.length}
             </p>
           </div>
@@ -439,16 +435,16 @@ export default function Dashboard() {
             items-center justify-between">
 
             <div>
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="section-title">
                 Recent Repair Orders
               </h2>
 
-              <p className="text-slate-400 text-xs mt-1">
+              <p className="text-muted text-xs mt-1">
                 Latest workshop repair orders
               </p>
             </div>
 
-            <Wrench className="text-blue-400" size={20} />
+            <Wrench className="text-brand-400" size={20} />
 
           </div>
 
@@ -456,7 +452,7 @@ export default function Dashboard() {
 
             <table className="w-full text-sm text-left">
 
-              <thead className="text-slate-300 bg-dark-900/80 uppercase text-xs tracking-wider">
+              <thead className="text-ink-2 bg-dark-900/80 text-xs ">
                 <tr>
                   <th className="px-5 py-4">RO Number</th>
                   <th className="px-5 py-4">Customer</th>
@@ -474,20 +470,20 @@ export default function Dashboard() {
                     className="hover:bg-dark-700/50 transition-colors duration-200"
                   >
 
-                    <td className="px-5 py-4 font-semibold text-blue-400">
+                    <td className="px-5 py-4 font-semibold text-brand-400">
                       {ro.roNumber}
                     </td>
 
-                    <td className="px-5 py-4 text-white">
+                    <td className="px-5 py-4 text-ink">
                       {ro.customer?.name || 'N/A'}
                     </td>
 
-                    <td className="px-5 py-4 text-slate-300">
+                    <td className="px-5 py-4 text-ink-2">
                       {ro.vehicle?.model || 'N/A'}
                     </td>
 
                     <td className={`px-5 py-4 font-medium ${
-                      priorityStyles[ro.priority] || 'text-slate-300'
+                      priorityStyles[ro.priority] || 'text-ink-2'
                     }`}>
                       {ro.priority || 'N/A'}
                     </td>
@@ -496,7 +492,7 @@ export default function Dashboard() {
                       <span className={`px-2.5 py-1 rounded-full
                         text-xs whitespace-nowrap ${
                           statusStyles[ro.status] ||
-                          'bg-slate-500/10 text-slate-400'
+                          'bg-muted/10 text-muted'
                         }`}>
                         {ro.status}
                       </span>
@@ -507,7 +503,7 @@ export default function Dashboard() {
 
                 {repairOrders.length === 0 && (
                   <tr>
-                    <td colSpan="5" className="p-8 text-center text-slate-400">
+                    <td colSpan="5" className="p-8 text-center text-muted">
                       No repair orders found.
                     </td>
                   </tr>
@@ -523,20 +519,20 @@ export default function Dashboard() {
         {/* Parts Shortage Alerts */}
 
         <section className="bg-dark-800 border border-dark-700
-          rounded-xl overflow-hidden shadow-sm transition-all duration-200
+          rounded-xl overflow-hidden shadow-sm transition-colors duration-200
           hover:border-dark-500">
 
           <div className="p-5 border-b border-dark-700 bg-dark-900/30">
 
             <div className="flex items-center gap-2">
-              <AlertTriangle className="text-red-400" size={20} />
+              <AlertTriangle className="text-error" size={20} />
 
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="section-title">
                 Parts Shortage Alerts
               </h2>
             </div>
 
-            <p className="text-slate-400 text-xs mt-1">
+            <p className="text-muted text-xs mt-1">
               Repair orders waiting for parts
             </p>
 
@@ -547,26 +543,26 @@ export default function Dashboard() {
             {blockedOrders.map(ro => (
               <div
                 key={ro._id}
-                className="p-4 rounded-lg bg-red-500/5 border border-red-500/20
-                  transition-all duration-200 hover:bg-red-500/10
-                  hover:border-red-500/40"
+                className="p-4 rounded-lg bg-error/5 border border-error/20
+                  transition-colors duration-200 hover:bg-error/10
+                  hover:border-error/40"
               >
 
                 <div className="flex justify-between items-center gap-2">
-                  <span className="font-semibold text-white">
+                  <span className="font-semibold text-ink">
                     {ro.roNumber}
                   </span>
 
-                  <span className="text-xs text-red-400 font-medium">
+                  <span className="text-xs text-error font-medium">
                     {ro.priority}
                   </span>
                 </div>
 
-                <p className="text-sm text-slate-300 mt-2">
-                  {ro.customer?.name} — {ro.vehicle?.model}
+                <p className="text-sm text-ink-2 mt-2">
+                  {ro.customer?.name}, {ro.vehicle?.model}
                 </p>
 
-                <p className="text-xs text-red-400 mt-2">
+                <p className="text-xs text-error mt-2">
                   {ro.blockedReason || 'Parts unavailable'}
                 </p>
 
@@ -575,9 +571,9 @@ export default function Dashboard() {
 
             {blockedOrders.length === 0 && (
               <div className="text-center p-6">
-                <CheckCircle className="mx-auto text-emerald-400 mb-2" />
+                <CheckCircle className="mx-auto text-success mb-2" />
 
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-muted">
                   No blocked repair orders.
                 </p>
               </div>
@@ -596,14 +592,14 @@ export default function Dashboard() {
         <div className="p-5 border-b border-dark-700">
 
           <div className="flex items-center gap-2">
-            <Activity className="text-blue-400" size={20} />
+            <Activity className="text-brand-400" size={20} />
 
-            <h2 className="text-lg font-semibold text-white">
+            <h2 className="section-title">
               Service Bay Overview
             </h2>
           </div>
 
-          <p className="text-slate-400 text-xs mt-1">
+          <p className="text-muted text-xs mt-1">
             Current status reported by the backend
           </p>
 
@@ -615,33 +611,33 @@ export default function Dashboard() {
             <div
               key={bay._id}
               className="p-4 rounded-lg bg-dark-900 border border-dark-700
-                transition-all duration-200 hover:border-dark-500
+                transition-colors duration-200 hover:border-dark-500
                 hover:bg-dark-800"
             >
 
               <div className="flex justify-between items-center">
 
-                <span className="text-white font-semibold">
+                <span className="text-ink font-semibold">
                   {bay.bayNumber}
                 </span>
 
                 <span className={`text-xs px-2 py-1 rounded-full ${
                   bay.status === 'Available'
-                    ? 'bg-emerald-500/10 text-emerald-400'
+                    ? 'bg-success/10 text-success'
                     : bay.status === 'Occupied'
-                    ? 'bg-red-500/10 text-red-400'
-                    : 'bg-amber-500/10 text-amber-400'
+                    ? 'bg-error/10 text-error'
+                    : 'bg-warning/10 text-warning'
                 }`}>
                   {bay.status}
                 </span>
 
               </div>
 
-              <p className="text-sm text-slate-400 mt-2">
+              <p className="text-sm text-muted mt-2">
                 {bay.bayType}
               </p>
 
-              <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+              <p className="text-xs text-muted mt-2 leading-relaxed">
                 {bay.supportedServices?.join(', ')}
               </p>
 
@@ -649,7 +645,7 @@ export default function Dashboard() {
           ))}
 
           {bays.length === 0 && (
-            <p className="text-slate-400 text-sm">
+            <p className="text-muted text-sm">
               No service bays found.
             </p>
           )}
@@ -665,14 +661,14 @@ export default function Dashboard() {
         <div className="p-5 border-b border-dark-700">
 
           <div className="flex items-center gap-2">
-            <CalendarClock className="text-purple-400" size={20} />
+            <CalendarClock className="text-brand-400" size={20} />
 
-            <h2 className="text-lg font-semibold text-white">
+            <h2 className="section-title">
               Scheduled Workshop Jobs
             </h2>
           </div>
 
-          <p className="text-slate-400 text-xs mt-1">
+          <p className="text-muted text-xs mt-1">
             Jobs assigned to technicians and service bays
           </p>
 
@@ -685,30 +681,30 @@ export default function Dashboard() {
               key={schedule._id}
               className="flex flex-wrap justify-between gap-4
                 p-4 rounded-lg bg-dark-900 border border-dark-700
-                transition-all duration-200 hover:border-dark-500
+                transition-colors duration-200 hover:border-dark-500
                 hover:bg-dark-800"
             >
 
               <div>
-                <p className="font-semibold text-white">
+                <p className="font-semibold text-ink">
                   {schedule.repairOrder?.roNumber || 'Repair Order'}
                 </p>
 
-                <p className="text-sm text-slate-400 mt-1">
+                <p className="text-sm text-muted mt-1">
                   Technician: {schedule.technician?.name || 'Unassigned'}
                   {' • '}
                   Bay: {schedule.serviceBay?.bayNumber || 'Unassigned'}
                 </p>
               </div>
 
-              <div className="text-sm text-slate-300">
+              <div className="text-sm text-ink-2">
 
                 <p className="flex items-center gap-2">
-                  <Clock size={14} className="text-blue-400" />
+                  <Clock size={14} className="text-brand-400" />
                   {formatTime(schedule.scheduledStart)}
                 </p>
 
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-muted mt-1">
                   {schedule.status}
                   {schedule.isRescheduledByAI
                     ? ' • AI Rescheduled'
@@ -721,7 +717,7 @@ export default function Dashboard() {
           ))}
 
           {sortedSchedules.length === 0 && (
-            <p className="text-slate-400 text-sm">
+            <p className="text-muted text-sm">
               No scheduled jobs found.
             </p>
           )}
@@ -734,40 +730,40 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
         <div className="bg-dark-800 border border-dark-700 rounded-xl p-5
-          shadow-sm transition-all duration-200 hover:border-dark-500">
+          shadow-sm transition-colors duration-200 hover:border-dark-500">
 
-          <div className="flex items-center gap-2 text-slate-400 text-sm">
+          <div className="flex items-center gap-2 text-muted text-sm">
             <Package size={17} />
             Total Repair Orders
           </div>
 
-          <p className="text-2xl font-bold text-white mt-3">
+          <p className="text-2xl font-bold text-ink mt-3">
             {repairOrders.length}
           </p>
         </div>
 
         <div className="bg-dark-800 border border-dark-700 rounded-xl p-5
-          shadow-sm transition-all duration-200 hover:border-dark-500">
+          shadow-sm transition-colors duration-200 hover:border-dark-500">
 
-          <div className="flex items-center gap-2 text-slate-400 text-sm">
+          <div className="flex items-center gap-2 text-muted text-sm">
             <Activity size={17} />
             Service Bays
           </div>
 
-          <p className="text-2xl font-bold text-white mt-3">
+          <p className="text-2xl font-bold text-ink mt-3">
             {bays.length}
           </p>
         </div>
 
         <div className="bg-dark-800 border border-dark-700 rounded-xl p-5
-          shadow-sm transition-all duration-200 hover:border-dark-500">
+          shadow-sm transition-colors duration-200 hover:border-dark-500">
 
-          <div className="flex items-center gap-2 text-slate-400 text-sm">
+          <div className="flex items-center gap-2 text-muted text-sm">
             <CalendarClock size={17} />
             Total Recorded Schedules
           </div>
 
-          <p className="text-2xl font-bold text-white mt-3">
+          <p className="text-2xl font-bold text-ink mt-3">
             {schedules.length}
           </p>
         </div>

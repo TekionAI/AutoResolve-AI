@@ -73,22 +73,22 @@ export default function Topbar({ toggleSidebar }) {
   };
 
   return (
-    <header className="h-16 bg-[#111827]/95 backdrop-blur-md border-b border-white/10 flex items-center justify-between px-4 lg:px-8 shrink-0 z-20 sticky top-0">
+    <header className="h-16 bg-dark-900/95 border-b border-dark-700 flex items-center justify-between px-4 lg:px-8 shrink-0 z-20 sticky top-0">
 
       <div className="flex items-center gap-3">
         <button
           onClick={toggleSidebar}
-          className="lg:hidden p-2 -ml-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+          className="lg:hidden p-2 -ml-2 rounded-lg text-muted hover:text-ink hover:bg-ink/5 transition-colors"
           aria-label="Open navigation"
         >
           <Menu size={22} />
         </button>
 
         <div>
-          <h2 className="text-sm font-semibold text-white tracking-wide">
+          <h2 className="text-sm font-semibold text-ink">
             Service Operations
           </h2>
-          <p className="hidden sm:block text-[11px] text-slate-500 mt-0.5">
+          <p className="hidden sm:block text-[11px] text-muted mt-0.5">
             Intelligent dealership management
           </p>
         </div>
@@ -103,13 +103,13 @@ export default function Topbar({ toggleSidebar }) {
               setShowNotifications(!showNotifications);
               if (!showNotifications) fetchNotifications();
             }}
-            className="relative p-2.5 text-slate-400 hover:text-[#00C3B4] transition-colors rounded-xl hover:bg-[#00C3B4]/10"
+            className="relative p-2.5 text-muted hover:text-brand-500 transition-colors rounded-xl hover:bg-brand-500/10"
             aria-label="Notifications"
           >
             <Bell size={20} />
 
             {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center border-2 border-[#111827]">
+              <span className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 bg-error text-paper-0 text-xs font-bold rounded-full flex items-center justify-center border-2 border-dark-900">
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}
@@ -117,14 +117,14 @@ export default function Topbar({ toggleSidebar }) {
 
           {/* Notification Dropdown */}
           {showNotifications && (
-            <div className="absolute right-0 top-12 w-[350px] sm:w-[420px] max-w-[90vw] bg-[#1F2937] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden">
+            <div className="card absolute right-0 top-12 w-[350px] sm:w-[420px] max-w-[90vw] z-50 overflow-hidden">
 
-              <div className="flex items-center justify-between px-4 py-4 border-b border-white/10">
+              <div className="flex items-center justify-between px-4 py-4 border-b border-dark-700">
                 <div>
-                  <h3 className="text-white font-semibold">
+                  <h3 className="card-title">
                     Notifications
                   </h3>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-muted mt-1">
                     {unreadCount} unread notifications
                   </p>
                 </div>
@@ -133,7 +133,7 @@ export default function Topbar({ toggleSidebar }) {
                   {unreadCount > 0 && (
                     <button
                       onClick={markAllAsRead}
-                      className="text-xs text-[#00C3B4] hover:text-[#5CE1D6] font-medium"
+                      className="text-xs text-brand-500 hover:text-brand-300 font-medium"
                     >
                       Mark all read
                     </button>
@@ -141,7 +141,7 @@ export default function Topbar({ toggleSidebar }) {
 
                   <button
                     onClick={() => setShowNotifications(false)}
-                    className="text-slate-400 hover:text-white p-1"
+                    className="text-muted hover:text-ink p-1"
                     aria-label="Close notifications"
                   >
                     <X size={18} />
@@ -152,22 +152,22 @@ export default function Topbar({ toggleSidebar }) {
               <div className="max-h-[420px] overflow-y-auto">
 
                 {loadingNotifications && notifications.length === 0 ? (
-                  <div className="p-6 text-center text-slate-400">
-                    <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-[#00C3B4]" />
-                    Loading notifications...
+                  <div className="p-6 text-center text-muted">
+                    <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-brand-500" />
+                    Loading notifications…
                   </div>
                 ) : notificationError && notifications.length === 0 ? (
-                  <div className="p-6 text-center text-red-400 text-sm">
+                  <div className="p-6 text-center text-error text-sm">
                     {notificationError}
                     <button
                       onClick={fetchNotifications}
-                      className="block mx-auto mt-3 text-[#00C3B4] hover:text-[#5CE1D6]"
+                      className="block mx-auto mt-3 text-brand-500 hover:text-brand-300"
                     >
                       Try again
                     </button>
                   </div>
                 ) : notifications.length === 0 ? (
-                  <div className="p-8 text-center text-slate-400">
+                  <div className="p-8 text-center text-muted">
                     <Bell size={28} className="mx-auto mb-2 opacity-40" />
                     <p>No notifications yet</p>
                   </div>
@@ -175,8 +175,8 @@ export default function Topbar({ toggleSidebar }) {
                   notifications.map((notification) => (
                     <div
                       key={notification._id}
-                      className={`px-4 py-4 border-b border-white/5 hover:bg-white/[0.03] transition-colors ${
-                        !notification.isRead ? 'bg-[#00C3B4]/[0.04]' : ''
+                      className={`px-4 py-4 border-b border-ink/5 hover:bg-ink/[0.03] transition-colors ${
+                        !notification.isRead ? 'bg-brand-500/[0.04]' : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -184,19 +184,19 @@ export default function Topbar({ toggleSidebar }) {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             {!notification.isRead && (
-                              <span className="w-2 h-2 bg-[#00C3B4] rounded-full shrink-0" />
+                              <span className="w-2 h-2 bg-brand-500 rounded-full shrink-0" />
                             )}
 
-                            <h4 className="text-sm font-semibold text-white">
+                            <h4 className="text-sm font-semibold text-ink">
                               {notification.title}
                             </h4>
                           </div>
 
-                          <p className="text-sm text-slate-400 mt-2">
+                          <p className="text-sm text-muted mt-2">
                             {notification.message}
                           </p>
 
-                          <p className="text-xs text-slate-500 mt-2">
+                          <p className="text-xs text-muted mt-2">
                             {new Date(notification.createdAt).toLocaleString()}
                           </p>
                         </div>
@@ -204,7 +204,7 @@ export default function Topbar({ toggleSidebar }) {
                         {!notification.isRead && (
                           <button
                             onClick={() => markAsRead(notification._id)}
-                            className="text-slate-400 hover:text-[#00C3B4] p-1 transition-colors"
+                            className="text-muted hover:text-brand-500 p-1 transition-colors"
                             title="Mark as read"
                           >
                             <Check size={17} />
@@ -217,14 +217,14 @@ export default function Topbar({ toggleSidebar }) {
 
               </div>
 
-              <div className="px-4 py-3 border-t border-white/10 flex justify-between items-center">
-                <span className="text-xs text-slate-500">
+              <div className="px-4 py-3 border-t border-dark-700 flex justify-between items-center">
+                <span className="text-xs text-muted">
                   Auto-refreshes every 30 seconds
                 </span>
 
                 <button
                   onClick={fetchNotifications}
-                  className="text-xs text-[#00C3B4] hover:text-[#5CE1D6] flex items-center gap-1"
+                  className="text-xs text-brand-500 hover:text-brand-300 flex items-center gap-1"
                 >
                   <RefreshCw size={12} />
                   Refresh
@@ -235,27 +235,27 @@ export default function Topbar({ toggleSidebar }) {
           )}
         </div>
 
-        <div className="h-7 w-px bg-white/10"></div>
+        <div className="h-7 w-px bg-ink/10"></div>
 
         {/* User Profile */}
         <div className="flex items-center gap-3">
           <div className="hidden sm:block text-right">
-            <p className="text-sm font-semibold text-white leading-tight">
+            <p className="text-sm font-semibold text-ink leading-tight">
               {user?.name || 'Authorized User'}
             </p>
 
-            <p className="text-xs text-[#00C3B4] mt-1">
+            <p className="text-xs text-brand-500 mt-1">
               {user?.role || 'Service Advisor'}
             </p>
           </div>
 
-          <div className="w-9 h-9 rounded-full bg-[#00C3B4]/10 border border-[#00C3B4]/30 flex items-center justify-center text-[#00C3B4]">
+          <div className="w-9 h-9 rounded-full bg-brand-500/10 border border-brand-500/30 flex items-center justify-center text-brand-500">
             <User size={18} />
           </div>
 
           <button
             onClick={logout}
-            className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors"
+            className="p-2 text-muted hover:text-error/90 hover:bg-error/10 rounded-lg transition-colors"
             title="Logout"
             aria-label="Logout"
           >
@@ -267,7 +267,7 @@ export default function Topbar({ toggleSidebar }) {
             onClick={() => {
               if (window.confirm('Log out on every device, including this one?')) logoutEverywhere();
             }}
-            className="p-2 text-slate-400 hover:text-amber-400 hover:bg-amber-400/10 rounded-lg transition-colors"
+            className="p-2 text-muted hover:text-warning/90 hover:bg-warning/10 rounded-lg transition-colors"
             title="Log out on every device"
             aria-label="Log out on every device"
           >

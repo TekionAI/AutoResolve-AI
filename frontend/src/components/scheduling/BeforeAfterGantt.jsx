@@ -1,9 +1,9 @@
 // Task #29: before/after Gantt. Rows are service bays, the x-axis is time.
-//   Before: today's bookings; the stalled order is red, the ready order is
-//           waiting in the "Unscheduled" lane.
-//   After:  the chosen recommendation applied: the ready order slides into
-//           its slot and the stalled order moves to its return slot after
-//           the parts ETA (task #25).
+// Before: today's bookings; the stalled order is red, the ready order is
+// waiting in the "Unscheduled" lane.
+// After: the chosen recommendation applied: the ready order slides into
+// its slot and the stalled order moves to its return slot after
+// the parts ETA (task #25).
 // Bars are absolutely positioned and keyed by order, so switching state
 // animates each bar to its new bay and time.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,12 +28,12 @@ const fmtDay = (d) =>
   new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' });
 
 const STYLES = {
-  normal: 'bg-slate-600/70 border-slate-400/40 text-slate-100',
-  progress: 'bg-[#00C3B4]/25 border-[#00C3B4]/60 text-[#9ff3ec]',
-  stalled: 'bg-red-500/25 border-red-500/70 text-red-200',
-  waiting: 'bg-transparent border-dashed border-slate-400/60 text-slate-300',
+  normal: 'bg-muted-2/70 border-muted/40 text-ink',
+  progress: 'bg-brand-500/25 border-brand-500/60 text-brand-200',
+  stalled: 'bg-error/25 border-error/70 text-error',
+  waiting: 'bg-transparent border-dashed border-muted/60 text-ink-2',
   pulled: 'bg-blue-500/30 border-blue-400/80 text-blue-100',
-  returning: 'bg-amber-500/25 border-amber-400/80 text-amber-100',
+  returning: 'bg-warning/25 border-warning/80 text-warning',
 };
 
 const LEGEND = [
@@ -206,14 +206,14 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800">
+    <div className="card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-dark-700 p-5">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
-            <BarChart3 size={19} className="text-[#00C3B4]" />
+          <h2 className="section-title flex items-center gap-2">
+            <BarChart3 size={19} className="text-brand-500" />
             Before / After Schedule
           </h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-muted">
             {canShowAfter
               ? 'Bays over time: the stalled job frees its slot, a ready job moves in, and the stalled job returns once its parts arrive.'
               : 'Current bookings by bay. Run Optimize Schedule to see the resequenced plan.'}
@@ -225,7 +225,7 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
             <select
               value={recommendation?._id || ''}
               onChange={(e) => { setSelectedId(e.target.value); setView('before'); }}
-              className="rounded-lg border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-white outline-none"
+              className="rounded-lg border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-ink outline-none"
             >
               {recommendations.map((r) => (
                 <option key={r._id} value={r._id}>
@@ -236,14 +236,14 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
             </select>
           )}
 
-          <div className="flex rounded-lg border border-dark-700 bg-dark-900 p-1">
+          <div className="card-inset flex p-1">
             {['before', 'after'].map((v) => (
               <button
                 key={v}
                 onClick={() => setView(v)}
                 disabled={v === 'after' && !canShowAfter}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors disabled:opacity-40 ${
-                  view === v ? 'bg-[#00C3B4]/15 text-[#00C3B4]' : 'text-slate-400 hover:text-white'
+                  view === v ? 'bg-brand-500/15 text-brand-500' : 'text-muted hover:text-ink'
                 }`}
               >
                 {v}
@@ -254,7 +254,7 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
           <button
             onClick={play}
             disabled={!canShowAfter}
-            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-40"
+            className="flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-400 disabled:opacity-40"
           >
             <Play size={15} />
             Play
@@ -265,10 +265,10 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
       <div className="overflow-x-auto p-5">
         <div style={{ minWidth: 720 }}>
           {/* Time axis */}
-          <div className="relative mb-2 h-9 text-[11px] text-slate-500" style={{ marginLeft: LABEL_WIDTH }}>
+          <div className="relative mb-2 h-9 text-[11px] text-muted" style={{ marginLeft: LABEL_WIDTH }}>
             {ticks.map(({ t, dayStart }) => (
               <div key={t} className="absolute top-0 whitespace-nowrap pl-1" style={{ left: pct(t) }}>
-                <div className="font-semibold text-slate-300">{dayStart ? fmtDay(t) : '\u00a0'}</div>
+                <div className="font-semibold text-ink-2">{dayStart ? fmtDay(t) : '\u00a0'}</div>
                 {fmtTime(t)}
               </div>
             ))}
@@ -283,11 +283,11 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
                   style={{ height: row.lanes * ROW_HEIGHT }}
                   className="flex flex-col justify-center border-b border-dark-700/60 pr-3"
                 >
-                  <span className={`text-sm font-medium ${row.id === 'queue' ? 'text-slate-400 italic' : 'text-slate-200'}`}>
+                  <span className={`text-sm font-medium ${row.id === 'queue' ? 'text-muted italic' : 'text-ink'}`}>
                     {row.label}
                   </span>
                   {row.sub && row.sub !== 'Available' && (
-                    <span className="text-[11px] text-slate-500">{row.sub}</span>
+                    <span className="text-[11px] text-muted">{row.sub}</span>
                   )}
                 </div>
               ))}
@@ -298,7 +298,7 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
               {ticks.map(({ t, dayStart }) => (
                 <div
                   key={`g${t}`}
-                  className={`absolute top-0 h-full border-l ${dayStart ? 'border-slate-500/70' : 'border-dark-700/70'}`}
+                  className={`absolute top-0 h-full border-l ${dayStart ? 'border-muted/70' : 'border-dark-700/70'}`}
                   style={{ left: pct(t) }}
                 />
               ))}
@@ -307,17 +307,17 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
               ))}
 
               {/* Now */}
-              <div className="absolute top-0 z-10 h-full border-l-2 border-[#00C3B4]" style={{ left: pct(now) }}>
-                <span className="absolute -top-0 left-1 rounded bg-[#00C3B4] px-1 text-[10px] font-bold text-dark-900">NOW</span>
+              <div className="absolute top-0 z-10 h-full border-l-2 border-brand-500" style={{ left: pct(now) }}>
+                <span className="absolute -top-0 left-1 rounded bg-brand-500 px-1 text-[10px] font-bold text-dark-900">NOW</span>
               </div>
 
               {/* Parts ETA */}
               {plan.eta && (
                 <div
-                  className={`absolute top-0 z-10 h-full border-l-2 border-dashed border-amber-400 transition-opacity duration-700 ${view === 'after' ? 'opacity-100' : 'opacity-40'}`}
+                  className={`absolute top-0 z-10 h-full border-l-2 border-dashed border-warning transition-opacity duration-700 ${view === 'after' ? 'opacity-100' : 'opacity-40'}`}
                   style={{ left: pct(plan.eta) }}
                 >
-                  <span className="absolute left-1 top-0 whitespace-nowrap rounded bg-amber-500/90 px-1 text-[10px] font-bold text-dark-900">
+                  <span className="absolute left-1 top-0 whitespace-nowrap rounded bg-warning/90 px-1 text-[10px] font-bold text-dark-900">
                     PARTS ETA {fmtTime(plan.eta)}
                   </span>
                 </div>
@@ -332,7 +332,7 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
                   <div
                     key={bar.key}
                     title={`${bar.label} · ${fmtDay(bar.start)} ${fmtTime(bar.start)}–${fmtTime(bar.end)}${bar.technician ? ` · ${bar.technician}` : ''}`}
-                    className={`absolute z-20 flex items-center overflow-hidden rounded-md border px-2 text-xs font-semibold shadow-sm ${STYLES[bar.kind]} ${highlight ? 'ring-1 ring-white/20' : ''}`}
+                    className={`absolute z-20 flex items-center overflow-hidden rounded-md border px-2 text-xs font-semibold shadow-sm ${STYLES[bar.kind]} ${highlight ? 'ring-1 ring-ink/20' : ''}`}
                     style={{
                       top,
                       height: ROW_HEIGHT - 12,
@@ -352,19 +352,19 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
           </div>
 
           {/* Legend + note */}
-          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
             {LEGEND.map(([kind, text]) => (
               <span key={kind} className="flex items-center gap-2">
                 <span className={`inline-block h-3 w-5 rounded-sm border ${STYLES[kind]}`} />
                 {text}
               </span>
             ))}
-            <span className="text-slate-500">
+            <span className="text-muted">
               Showing working hours ({String(WORK_START).padStart(2, '0')}:00–{WORK_END}:00) for each day
             </span>
           </div>
           {view === 'after' && plan.note && !plan.eta && (
-            <p className="mt-3 text-xs text-amber-300">Return slot: {plan.note}.</p>
+            <p className="mt-3 text-xs text-warning">Return slot: {plan.note}.</p>
           )}
         </div>
       </div>
