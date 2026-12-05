@@ -38,7 +38,7 @@ function Field({ label, icon: Icon, children }) {
       <div className="relative">
         <Icon
           size={18}
-          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+          className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-muted"
         />
         {children}
       </div>
