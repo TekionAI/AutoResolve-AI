@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ThemeMenu from '../components/layout/ThemeMenu';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import api from '../services/api';
@@ -142,7 +143,12 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-dark-900 flex flex-col justify-center items-center p-4 py-6 relative overflow-x-hidden">
+    <div className="app-canvas min-h-screen flex flex-col justify-center items-center p-4 py-6 relative overflow-x-hidden">
+      {/* appearance menu, also before signing in */}
+      <div className="absolute right-4 top-4 z-20">
+        <ThemeMenu compact />
+      </div>
+
 
       <div className="w-full max-w-md bg-dark-800 rounded-2xl border border-dark-700 p-8 relative z-10">
 

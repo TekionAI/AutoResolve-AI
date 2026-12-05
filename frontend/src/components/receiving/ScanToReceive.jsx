@@ -189,7 +189,7 @@ export default function ScanToReceive({ onScan }) {
         <button
           type="button"
           onClick={() => setCameraOpen(true)}
-          className="flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-dark-900 hover:brightness-110"
+          className="flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-brand-ink hover:brightness-110"
         >
           <Camera size={16} /> Scan with camera
         </button>

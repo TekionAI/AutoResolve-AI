@@ -32,7 +32,7 @@ const STYLES = {
   progress: 'bg-brand-500/25 border-brand-500/60 text-brand-200',
   stalled: 'bg-error/25 border-error/70 text-error',
   waiting: 'bg-transparent border-dashed border-muted/60 text-ink-2',
-  pulled: 'bg-blue-500/30 border-blue-400/80 text-blue-100',
+  pulled: 'bg-chart-2/25 border-chart-2/80 text-ink',
   returning: 'bg-warning/25 border-warning/80 text-warning',
 };
 
@@ -308,7 +308,7 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
 
               {/* Now */}
               <div className="absolute top-0 z-10 h-full border-l-2 border-brand-500" style={{ left: pct(now) }}>
-                <span className="absolute -top-0 left-1 rounded bg-brand-500 px-1 text-[10px] font-bold text-dark-900">NOW</span>
+                <span className="absolute -top-0 left-1 rounded bg-brand-500 px-1 text-[10px] font-bold text-brand-ink">NOW</span>
               </div>
 
               {/* Parts ETA */}
@@ -317,7 +317,7 @@ export default function BeforeAfterGantt({ schedules, recommendations, repairOrd
                   className={`absolute top-0 z-10 h-full border-l-2 border-dashed border-warning transition-opacity duration-700 ${view === 'after' ? 'opacity-100' : 'opacity-40'}`}
                   style={{ left: pct(plan.eta) }}
                 >
-                  <span className="absolute left-1 top-0 whitespace-nowrap rounded bg-warning/90 px-1 text-[10px] font-bold text-dark-900">
+                  <span className="absolute left-1 top-0 whitespace-nowrap rounded bg-warning/90 px-1 text-[10px] font-bold text-on-solid">
                     PARTS ETA {fmtTime(plan.eta)}
                   </span>
                 </div>

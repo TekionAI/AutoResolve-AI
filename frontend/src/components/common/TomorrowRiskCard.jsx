@@ -113,7 +113,7 @@ export default function TomorrowRiskCard() {
               type="button"
               onClick={runNow}
               disabled={running}
-              className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-dark-900 transition hover:opacity-90 disabled:opacity-50"
+              className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-brand-ink transition hover:opacity-90 disabled:opacity-50"
             >
               <Play size={14} />
               {running ? 'Checking…' : 'Run check now'}

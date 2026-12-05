@@ -10,7 +10,7 @@ const DOTS = {
   order: 'bg-muted',
   stall: 'bg-error',
   resolved: 'bg-success',
-  agent: 'bg-blue-500',
+  agent: 'bg-chart-2',
   approved: 'bg-success',
   rejected: 'bg-error',
   parts: 'bg-warning',

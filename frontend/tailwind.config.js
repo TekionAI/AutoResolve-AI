@@ -26,6 +26,8 @@ export default {
         accent: token('accent'), 'accent-ink': token('accent-ink'), focus: token('focus'),
         // status colours mean something: never decoration
         success: token('success'), warning: token('warning'), error: token('error'),
+        // text on a solid success / error / warning fill (dark in dark mode, white in light)
+        'on-solid': token('on-solid'),
         chart: { 1: token('chart-1'), 2: token('chart-2'), 3: token('chart-3'), 4: token('chart-4'), 5: token('chart-5') },
       },
       fontFamily: {
@@ -33,6 +35,7 @@ export default {
         display: ['var(--font-display)'],
       },
       borderRadius: { card: 'var(--radius-card)' },
+      boxShadow: { card: 'var(--shadow-card)', pop: 'var(--shadow-pop)' },
       transitionDuration: { micro: 'var(--dur-micro)', short: 'var(--dur-short)' },
       transitionTimingFunction: { out: 'var(--ease-out)' },
     },

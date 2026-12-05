@@ -465,7 +465,7 @@ export default function Scheduling() {
               <button
                 onClick={() => applyRecommendation(item._id)}
                 disabled={actionLoading === item._id}
-                className="flex items-center gap-2 rounded-lg bg-success px-4 py-2 text-sm font-semibold text-paper-0 transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg bg-success px-4 py-2 text-sm font-semibold text-on-solid transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <CheckCircle size={16} />
                 {actionLoading === item._id ? 'Applying…' : 'Apply Schedule'}
