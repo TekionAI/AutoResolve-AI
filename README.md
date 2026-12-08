@@ -7,7 +7,7 @@
 **Backend API:** https://autoresolve-ai-qwfc.onrender.com  
 **AI service:** https://autoresolve-ai-service.onrender.com
 
-> 🔐 Demo login credentials are provided separately in `DEMO_CREDENTIALS.txt` (included in the submission zip).
+> Demo login credentials are provided separately in `DEMO_CREDENTIALS.txt` (included in the submission zip).
 
 ---
 
@@ -30,7 +30,7 @@
 
 ## Features
 
-### 🤖 AI Agent & Decision Engine
+### AI Agent & Decision Engine
 - **LangGraph ReAct agent** — stateful graph execution with tool use; detects stalled repair orders, queries inventory, sources alternatives, and builds a rescue plan autonomously
 - **Multi-LLM support** — Google Gemini Flash/Pro (primary), OpenAI GPT-4o, and Anthropic Claude as configurable providers via `AGENT_PROVIDER` env var
 - **Google OR-Tools CP-SAT solver** — constraint-satisfaction bay scheduler that re-optimises the entire workshop day plan in under 2 seconds
@@ -38,40 +38,40 @@
 - **AI guardrails** — input/output validation, hallucination detection, scope enforcement, and safety checks (43/43 agent + guardrail tests passing)
 - **Formula fallback** — `AGENT_ENABLED=false` falls back to deterministic rule engine; zero downtime if the AI service is unavailable
 
-### 🔧 Repair Order Management
+### Repair Order Management
 - Full repair order lifecycle — create, assign, track, complete
 - Real-time stall detection via `node-cron` polling — flags orders that haven't moved in configurable time windows
 - RO timeline view with status history
 - Priority scoring (CO₂ emissions, urgency, outage risk)
 - Sister-store transfer approval saga pattern — multi-step transfer with SAGA rollback on rejection
 
-### 📦 Inventory & Parts
+### Inventory & Parts
 - Parts catalogue with cross-reference lookup (`PartCrossReference` model)
 - Live inventory levels per dealership
 - Incoming stock receiving workflow with ETA tracking
 - Vendor management — multiple vendors per part, scoring by lead time / cost / reliability
 - Vendor inventory levels synced per vendor
 
-### 🗓️ Scheduling & Bay Management
+### Scheduling & Bay Management
 - Live Gantt chart — service bay utilisation view with Socket.IO real-time updates
 - OR-Tools CP-SAT day planner — reassigns jobs across bays respecting technician skills and bay types
 - Stall event log — full audit trail of every scheduling intervention
 - Pre-flight checks before agent runs (data consistency validation)
 
-### 📊 Analytics & Dashboards
+### Analytics & Dashboards
 - **Dashboard** — live KPI tiles: open ROs, stalled ROs, bay utilisation, parts shortages
 - **Analytics** — bay efficiency charts, parts trend charts, schedule efficiency over time (Recharts)
 - **Group Dashboard** — multi-dealer analytics and cross-store transfer visibility
 - **Ops Panel** — LLM cost tracking, token usage, system health, agent enable/disable toggle
 - **ARC Event Log** — full outbound Tekion ARC event audit trail
 
-### 🔗 Tekion ARC Integration
+### Tekion ARC Integration
 - Inbound webhook handler with **HMAC-SHA256** signature verification
 - Outbound ARC events (APIs #44, #45, #49, #50, #52, #54, #58)
 - Pre-flight validation before every ARC call
 - Full ARC event audit log with retry status
 
-### 👤 Auth & User Management
+### Auth & User Management
 - **JWT httpOnly cookies** — stateless, XSS-safe authentication
 - **bcryptjs** password hashing
 - **RBAC** — 5 roles with granular route-level middleware
@@ -79,21 +79,21 @@
 - Email verification flow (`VerifyEmail` page)
 - User management admin panel
 
-### 📱 Frontend
+### Frontend
 - **Progressive Web App (PWA)** — installable, offline shell via service worker
 - **Real-time updates** — Socket.IO for live dashboard tiles, Gantt chart, and notifications
 - **Customer Status** page — send status updates to customers
 - **Technician Dashboard** — tech-specific job queue and check-in/out
 - Responsive design with Tailwind CSS
 
-### 🛡️ Security
+### Security
 - HMAC-SHA256 webhook verification
 - JWT httpOnly cookies (no localStorage tokens)
 - Role-based access control on every route
 - Secrets managed via `.env` (never committed)
 - AI output guardrails prevent hallucinated part numbers or unsafe actions
 
-### 🧪 Testing
+### Testing
 - **30 backend test suites** — 195+ unit & integration tests (Jest + Supertest)
 - **AI service tests** — 116 pytest tests (agent tools, graph nodes, guardrails, planner)
 - **43/43 agent scenario + guardrail tests** passing
@@ -418,7 +418,7 @@ This creates dealerships, service bays, technicians, parts catalogue, vendors, v
 | **Dealer Group Manager** | Multi-dealer analytics and cross-store transfer visibility |
 | **Admin** | Full access + ops panel (LLM cost, system health, user management) |
 
-> 🔐 Login credentials are provided in `DEMO_CREDENTIALS.txt` (included with the submission).  
+> Login credentials are provided in `DEMO_CREDENTIALS.txt` (included with the submission).  
 > Live demo: https://autoresolve-ai-frontend.onrender.com
 
 ---
