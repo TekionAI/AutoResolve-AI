@@ -195,14 +195,15 @@ def check_inventory(state: AgentState) -> dict:
 
         if fill_rates is None:
             started = clock.perf_counter()
-            fill_rates = tools.get_fill_rates()
+            fill_rates, category_rates = _load_fill_rates(tools, ro["dealershipId"])
             low = [k for k, v in fill_rates.items() if v["orders"] >= planner.MIN_FILL_HISTORY and v["rate"] < planner.LOW_FILL_RATE]
             trace.append(_step(
                 "check_fill_history",
-                f"Delivery history for {len(fill_rates)} source(s); {len(low)} often deliver short",
+                f"Delivery history for {len(fill_rates)} source(s) across the group; {len(low)} often deliver short"
+                + (f"; category averages for {len(category_rates)} part type(s)" if category_rates else ""),
                 started,
             ))
-        options = planner.apply_fill_rates(sisters + vendors, fill_rates)
+        options = planner.apply_fill_rates(sisters + vendors, fill_rates, part.get("category"), category_rates)
 
         if history is None:
             started = clock.perf_counter()
@@ -226,6 +227,23 @@ def check_inventory(state: AgentState) -> dict:
         })
 
     return {"shortages": shortages, "trace": trace}
+
+
+def _load_fill_rates(tools, dealership_id):
+    """#152: per-source records (group-wide, plus this store's) and per-category
+    averages. Older tool sets without these keep the #27 behaviour."""
+    try:
+        rates = tools.get_fill_rates(dealership_id)
+    except TypeError:
+        rates = tools.get_fill_rates()
+    getter = getattr(tools, "get_category_fill_rates", None)
+    category_rates = {}
+    if getter is not None:
+        try:
+            category_rates = getter() or {}
+        except Exception as error:
+            logger.warning("Category fill rates unavailable: %s", error)
+    return rates or {}, category_rates
 
 
 def _load_history(tools, ro: dict) -> dict:

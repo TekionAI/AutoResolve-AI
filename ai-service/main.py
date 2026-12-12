@@ -471,6 +471,43 @@ def warranty_claim_rules(brand: Optional[str] = None, model: Optional[str] = Non
     return {"success": True, "rules": rules}
 
 
+# #82 + #83: check a warranty claim before it is filed. Hard checks from the
+# claim rules decide; the RAG (and LLM, if set) only adds cited advice.
+class ClaimPart(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    partNumber: Optional[str] = Field(default=None, max_length=60)
+    genuine: Optional[bool] = None
+
+
+class ClaimCheckRequest(BaseModel):
+    brand: str = Field(min_length=1, max_length=60)
+    model: Optional[str] = Field(default=None, max_length=60)
+    repairType: str = Field(min_length=1, max_length=80)
+    repairDate: Optional[str] = Field(default=None, max_length=40)
+    filingDate: Optional[str] = Field(default=None, max_length=40)
+    saleDate: Optional[str] = Field(default=None, max_length=40)
+    odometerKm: Optional[float] = Field(default=None, ge=0, le=2_000_000)
+    extendedWarranty: bool = False
+    labourHours: Optional[float] = Field(default=None, ge=0, le=100)
+    evidence: List[str] = Field(default_factory=list, max_length=30)
+    parts: List[ClaimPart] = Field(default_factory=list, max_length=20)
+    description: Optional[str] = Field(default=None, max_length=1000)
+
+
+@api.post("/warranty/check-claim")
+def warranty_check_claim(request: ClaimCheckRequest):
+    from agent.claim_check import check_claim
+    from agent.llm import llm_provider
+
+    try:
+        claim = request.model_dump() if hasattr(request, "model_dump") else request.dict()
+        claim["evidence"] = [str(e)[:120] for e in claim["evidence"]]
+        return {"success": True, **check_claim(claim, provider=llm_provider())}
+    except Exception:
+        logger.exception("Claim check failed")
+        raise HTTPException(status_code=500, detail="Could not check the claim")
+
+
 @api.post("/warranty/check")
 def warranty_check(request: WarrantyCheckRequest):
     try:
