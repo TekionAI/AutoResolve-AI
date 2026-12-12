@@ -66,7 +66,9 @@ Rules:
   bay time saved is worth more than the extra parts cost.
 - availableQuantity already allows for each source's delivery record (fillRate =
   share of ordered units it really delivered); never order more than that. Mention
-  a source with a fillRate below 0.8 as a risk.
+  a source with a fillRate below 0.8 as a risk. fillRateBasis "prior" means the
+  source has no delivery record yet (its fillRate is the average of known
+  sources) and "blended" means only a few orders: call such a source unproven.
 - deliveryHours already allows for each source's record of late deliveries
   (quotedDeliveryHours is what the supplier promised); plan with deliveryHours.
   learnedFromHistory says what past deliveries and manager decisions taught us:
@@ -172,6 +174,7 @@ def _context_for_model(ro: dict, shortages: List[dict], labour_rate: float, prio
                         "availableQuantity": o["availableQuantity"],
                         "listedQuantity": o.get("listedQuantity", o["availableQuantity"]),
                         "fillRate": o.get("fillRate"),
+                        "fillRateBasis": o.get("fillRateBasis"),
                         "unitPrice": o["unitPrice"],
                         "deliveryHours": o["etaHours"],
                         "quotedDeliveryHours": o.get("quotedEtaHours", o["etaHours"]),

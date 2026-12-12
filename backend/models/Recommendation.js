@@ -172,6 +172,19 @@ const recommendationSchema = new mongoose.Schema(
           type: Number,
           default: null,
         },
+        // #151: where fillRate came from: "history" (its own orders),
+        // "blended" (a few orders + the average of known sources), "prior"
+        // (no orders of its own yet) or null (no delivery data anywhere)
+        fillRateBasis: {
+          type: String,
+          enum: ["history", "blended", "prior", null],
+          default: null,
+        },
+        // #151: finished orders behind this source's own record
+        fillOrders: {
+          type: Number,
+          default: 0,
+        },
         // #27: what the source lists, before allowing for its fill rate
         listedQuantity: {
           type: Number,
