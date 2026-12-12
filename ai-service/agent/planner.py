@@ -15,6 +15,10 @@ PRIORITY_ORDER = {"Urgent": 0, "High": 1, "Medium": 2, "Low": 3}
 # #27: below this fill rate a source gets a warning
 LOW_FILL_RATE = 0.8
 MIN_FILL_HISTORY = 3
+# #151: a source's fill rate starts from the average of all known sources,
+# counted as this many orders, so real deliveries take over gradually (no
+# jump at the 3rd order). Same idea as sister-store reliability (#26).
+PRIOR_FILL_ORDERS = 3
 DEFAULT_LABOUR_RATE = 1500
 
 # #46: learning from late deliveries and manager decisions
@@ -62,19 +66,65 @@ def rank_options(options: List[dict], part_unit_price: float, priority: str = "b
     return ranked
 
 
+def fill_rate_prior(fill_rates: Dict[str, dict]) -> Optional[float]:
+    """#151: order-weighted average fill rate across every source with
+    delivery history. None when nothing has been delivered yet: then there is
+    nothing to learn from and listed stock is used as it is."""
+    orders = sum(int(h.get("orders", 0)) for h in (fill_rates or {}).values())
+    if orders < MIN_FILL_HISTORY:
+        return None
+    weighted = sum(float(h["rate"]) * int(h.get("orders", 0)) for h in fill_rates.values())
+    return round(min(1.0, max(0.0, weighted / orders)), 2)
+
+
+def blended_fill_rate(rate: Optional[float], orders: int, prior: Optional[float]) -> Optional[float]:
+    """#151: (observed rate x orders + prior x PRIOR_FILL_ORDERS) / (orders + PRIOR_FILL_ORDERS).
+    A new source starts at the prior; each delivery moves it towards its own record."""
+    if prior is None:
+        return rate if orders >= MIN_FILL_HISTORY else None
+    observed = (float(rate) * orders) if orders else 0.0
+    return round((observed + prior * PRIOR_FILL_ORDERS) / (orders + PRIOR_FILL_ORDERS), 2)
+
+
 def apply_fill_rates(options: List[dict], fill_rates: Dict[str, dict]) -> List[dict]:
     """#27 phantom stock: count only the units a source is expected to really
-    deliver (listed x fill rate). Sources with little history keep their
-    listed quantity."""
+    deliver (listed x fill rate, rounded down).
+
+    #151 cold start: a source with little or no history starts from the
+    average fill rate of all known sources (fill_rate_prior) instead of being
+    trusted blindly, and its own deliveries take over gradually. An unproven
+    source (fewer than MIN_FILL_HISTORY orders) still counts at least one unit
+    when it lists any, so a single listed part is never wiped out by a guess.
+    fillRateBasis says where the number came from: "history" (enough orders
+    of its own), "blended" (a few orders plus the prior), "prior" (none of its
+    own) or None (no delivery data anywhere yet: listed stock used as is)."""
+    prior = fill_rate_prior(fill_rates)
     adjusted = []
     for o in options:
-        history = fill_rates.get(option_key(o))
+        history = (fill_rates or {}).get(option_key(o)) or {}
+        orders = int(history.get("orders", 0))
         listed = o["availableQuantity"]
-        o = {**o, "listedQuantity": listed, "fillRate": None, "fillOrders": 0}
-        if history and history["orders"] >= MIN_FILL_HISTORY:
-            o["fillRate"] = history["rate"]
-            o["fillOrders"] = history["orders"]
-            o["availableQuantity"] = int(listed * history["rate"])  # round down
+        rate = blended_fill_rate(history.get("rate"), orders, prior)
+        if orders >= MIN_FILL_HISTORY:
+            basis = "history"
+        elif rate is None:
+            basis = None
+        else:
+            basis = "blended" if orders else "prior"
+        o = {
+            **o,
+            "listedQuantity": listed,
+            "fillRate": rate,
+            "fillOrders": orders,
+            "fillRateObserved": history.get("rate") if orders else None,
+            "fillRateBasis": basis,
+            "fillPrior": prior,
+        }
+        if rate is not None:
+            expected = int(listed * rate)  # round down
+            if orders < MIN_FILL_HISTORY and listed > 0:
+                expected = max(1, expected)
+            o["availableQuantity"] = expected
         adjusted.append(o)
     return adjusted
 
@@ -322,11 +372,17 @@ def fill_warnings(plan: dict, shortages: List[dict]) -> List[str]:
     for src in plan["sources"]:
         key = f"{src['sourceType']}:{src['sourceId']}"
         o = options.get((src["partId"], key))
-        if not o or o.get("fillRate") is None or o["fillRate"] >= LOW_FILL_RATE or key in seen:
+        if (
+            not o
+            or o.get("fillRate") is None
+            or o["fillRate"] >= LOW_FILL_RATE
+            or o.get("fillOrders", 0) < MIN_FILL_HISTORY  # #151: a prior is not a record
+            or key in seen
+        ):
             continue
         seen.add(key)
         warnings.append(
-            f"{src['sourceName']} has delivered only {round(o['fillRate'] * 100)}% of ordered units "
+            f"{src['sourceName']} has delivered only {round((o.get('fillRateObserved') or o['fillRate']) * 100)}% of ordered units "
             f"over {o['fillOrders']} recent orders, so the plan counts {o['availableQuantity']} "
             f"of the {o['listedQuantity']} they list."
         )
@@ -433,6 +489,7 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
                 "estimatedCost": line_cost,
                 "score": o.get("score"),
                 "fillRate": o.get("fillRate"),
+                "fillRateBasis": o.get("fillRateBasis"),  # #151
                 "distanceKm": o.get("distanceKm"),  # #59
                 "co2Kg": o.get("co2Kg"),
             })

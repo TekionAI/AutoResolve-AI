@@ -1,0 +1,97 @@
+# #76: warranty CLAIM rules for one brand, used by the claim checker (#78).
+# Demo data written for AutoResolve: it follows the demo New Vehicle Warranty
+# (policies/new-vehicle-warranty.md, cited as NVW-x.y), NOT any manufacturer's
+# actual terms. A dealership replaces this file with its OEM's claim manual.
+#
+# Lookup order: repairTypes[<type>] < models[<model>] overrides.
+brand: Hyundai
+effective: 2026-04-01
+
+defaults:
+  coverage:
+    months: 36          # NVW-2.1: 3 years from the first sale
+    km: 100000          # NVW-2.1
+    clause: NVW-2.1
+  filingDeadlineDays: 30      # NVW-6.1: claim within 30 days of the repair
+  keepReplacedPartDays: 90    # NVW-6.1: keep the failed part for inspection
+  decisionDays: 15            # NVW-6.2: manufacturer decides in 15 working days
+  requiredEvidence:           # NVW-6.1
+    - odometer reading
+    - diagnosis notes
+    - photo of the failed part
+  clauses: [NVW-2.1, NVW-6.1]
+
+repairTypes:
+  Brake Service:
+    aliases: [brake repair, brake job, brake disc replacement]
+    claimable: defect_only
+    allowedLabourHours: 1.5
+    extraEvidence:
+      - disc thickness measurement
+      - photo showing the crack or warp
+    notes: >-
+      Pads and shoes are wear items (NVW-4.2): only a failure within the
+      first 5,000 km is inspected as a defect. Discs are covered only for a
+      crack or warp found within 20,000 km (NVW-3.2).
+    clauses: [NVW-3.2, NVW-4.2]
+  Clutch Repair:
+    aliases: [clutch replacement, clutch job]
+    claimable: defect_only
+    allowedLabourHours: 3.0
+    extraEvidence:
+      - clutch slip test notes
+      - photo of the worn or failed parts
+    notes: >-
+      Clutch disc, facing and pressure-plate wear are wear items (NVW-4.2);
+      clutch hydraulics (master and slave cylinders) are covered (NVW-3.1).
+    clauses: [NVW-3.1, NVW-4.2]
+  AC Service:
+    aliases: [ac regas, ac gas refill]
+    claimable: defect_only
+    allowedLabourHours: 1.0
+    extraEvidence:
+      - leak test result
+    notes: Refrigerant top-up is only claimable when a covered part leaked (NVW-3.1).
+    clauses: [NVW-3.1]
+  AC Compressor Replacement:
+    aliases: [ac compressor]
+    claimable: "yes"
+    allowedLabourHours: 2.5
+    extraEvidence:
+      - pressure test readings
+      - compressor serial number
+    clauses: [NVW-3.1]
+  Shock Absorber Replacement:
+    aliases: [shock absorber, suspension repair]
+    claimable: "yes"
+    allowedLabourHours: 1.2
+    extraEvidence:
+      - photo of the leaking shock absorber
+    clauses: [NVW-3.1]
+  Battery Replacement:
+    aliases: [battery]
+    claimable: maker_warranty
+    allowedLabourHours: 0.5
+    notes: The battery maker's own warranty applies; help the customer claim with the maker (NVW-3.3).
+    clauses: [NVW-3.3]
+  Oil Change:
+    aliases: [periodic service, oil and filter change]
+    claimable: "no"
+    allowedLabourHours: 0.75
+    notes: Routine service and fluids are not warranty repairs (NVW-4.2).
+    clauses: [NVW-4.2]
+
+# Model-specific overrides: only what differs from the brand.
+models:
+  Creta:
+    repairTypes:
+      Brake Service:
+        allowedLabourHours: 1.6     # larger discs, extra caliper bracket
+      Shock Absorber Replacement:
+        allowedLabourHours: 1.4
+  Verna:
+    repairTypes:
+      Brake Service:
+        allowedLabourHours: 1.4
+      AC Compressor Replacement:
+        allowedLabourHours: 2.8     # compressor sits behind the bumper beam

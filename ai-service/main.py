@@ -455,6 +455,22 @@ def warranty_policies():
     }
 
 
+# #76: warranty claim rules per brand, model and repair type (demo data that
+# follows the demo policy). The claim checker (#78) reads these numbers.
+@api.get("/warranty/claim-rules")
+def warranty_claim_rules(brand: Optional[str] = None, model: Optional[str] = None,
+                         repairType: Optional[str] = None):
+    from agent import claim_rules
+
+    if not brand:
+        return {"success": True, "brands": claim_rules.list_brands()}
+    rules = claim_rules.get_claim_rules(brand[:60], (model or "")[:60] or None,
+                                        (repairType or "")[:80] or None)
+    if rules is None:
+        raise HTTPException(status_code=404, detail=f"No claim rules for {brand[:60]}")
+    return {"success": True, "rules": rules}
+
+
 @api.post("/warranty/check")
 def warranty_check(request: WarrantyCheckRequest):
     try:
