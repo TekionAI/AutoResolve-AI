@@ -117,6 +117,7 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     canFulfilEntireQuantity: o.availableQuantity >= shortage.shortageQuantity,
     fillRate: o.fillRate ?? null,
     fillRateBasis: o.fillRateBasis ?? null, // #151
+    fillRateSource: o.fillRateSource ?? null, // #152
     fillOrders: o.fillOrders ?? 0,
     listedQuantity: o.listedQuantity ?? o.availableQuantity,
     // #46

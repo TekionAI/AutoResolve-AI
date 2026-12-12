@@ -172,12 +172,18 @@ const recommendationSchema = new mongoose.Schema(
           type: Number,
           default: null,
         },
-        // #151: where fillRate came from: "history" (its own orders),
-        // "blended" (a few orders + the average of known sources), "prior"
-        // (no orders of its own yet) or null (no delivery data anywhere)
+        // #151/#152: where fillRate came from: "history" (this store's own
+        // orders), "blended" (a few orders here + a prior), "group" (same
+        // source at other stores), "category" (part category average),
+        // "prior" (average of all sources) or null (no delivery data anywhere)
         fillRateBasis: {
           type: String,
-          enum: ["history", "blended", "prior", null],
+          enum: ["history", "blended", "group", "category", "prior", null],
+          default: null,
+        },
+        // #152: the same, in words for the advisor
+        fillRateSource: {
+          type: String,
           default: null,
         },
         // #151: finished orders behind this source's own record

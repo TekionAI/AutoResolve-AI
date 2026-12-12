@@ -80,6 +80,7 @@ class AgentTools:
                 "partId": _sid(item["part"]),
                 "partNumber": part.get("partNumber"),
                 "name": part.get("name", "Unknown part"),
+                "category": part.get("category"),  # #152
                 "unitPrice": float(part.get("unitPrice", 0) or 0),
                 "requiredQuantity": int(item.get("requiredQuantity", 0)),
             })
@@ -228,10 +229,14 @@ class AgentTools:
         return alternates
 
     # ---------------------------------------------------------- fill history
-    def get_fill_rates(self) -> Dict[str, dict]:
+    def get_fill_rates(self, dealership_id: Optional[str] = None) -> Dict[str, dict]:
         """#27: share of ordered units each source actually delivered in good
         condition, from finished IncomingStock orders. Keyed like options:
-        "Vendor:<id>" / "Sister Dealership:<id>"."""
+        "Vendor:<id>" / "Sister Dealership:<id>".
+
+        #152: rate/orders are the source's record across the whole dealer
+        group (every store that ordered from it). With a dealership_id, each
+        entry also has "store": the same source's record at that store only."""
         pipeline = [
             {"$match": {"status": {"$in": ["Received", "Partially Received"]}}},
             {"$group": {
@@ -239,6 +244,7 @@ class AgentTools:
                     "type": "$sourceType",
                     "dealership": "$sourceDealership",
                     "vendor": "$vendor",
+                    "receiver": "$dealership",
                 },
                 "ordered": {"$sum": "$orderedQuantity"},
                 "received": {"$sum": "$receivedQuantity"},
@@ -246,17 +252,61 @@ class AgentTools:
                 "orders": {"$sum": 1},
             }},
         ]
-        rates = {}
+        own = _sid(to_object_id(dealership_id)) if dealership_id else None
+        totals: Dict[str, dict] = {}
         for row in self.db.incomingstocks.aggregate(pipeline):
             key_id = row["_id"].get("vendor") if row["_id"].get("type") == "Vendor" else row["_id"].get("dealership")
             if not key_id or not row["ordered"]:
                 continue
+            key = f"{row['_id']['type']}:{key_id}"
             good = max(0, row["received"] - row["damaged"])
-            rates[f"{row['_id']['type']}:{key_id}"] = {
-                "rate": round(min(1.0, good / row["ordered"]), 2),
-                "orders": int(row["orders"]),
-            }
+            entry = totals.setdefault(key, {"ordered": 0, "good": 0, "orders": 0, "store": None})
+            entry["ordered"] += row["ordered"]
+            entry["good"] += good
+            entry["orders"] += int(row["orders"])
+            if own and _sid(row["_id"].get("receiver")) == own:
+                entry["store"] = {
+                    "rate": round(min(1.0, good / row["ordered"]), 2),
+                    "orders": int(row["orders"]),
+                }
+        rates = {}
+        for key, e in totals.items():
+            rates[key] = {"rate": round(min(1.0, e["good"] / e["ordered"]), 2), "orders": e["orders"]}
+            if own:
+                rates[key]["store"] = e["store"] or {"rate": None, "orders": 0}
         return rates
+
+    def get_category_fill_rates(self) -> Dict[str, dict]:
+        """#152: fill rate per part category across all sources, the fallback
+        for a source with no record anywhere in the group."""
+        pipeline = [
+            {"$match": {"status": {"$in": ["Received", "Partially Received"]}}},
+            {"$group": {
+                "_id": "$part",
+                "ordered": {"$sum": "$orderedQuantity"},
+                "received": {"$sum": "$receivedQuantity"},
+                "damaged": {"$sum": "$damagedQuantity"},
+                "orders": {"$sum": 1},
+            }},
+        ]
+        rows = list(self.db.incomingstocks.aggregate(pipeline))
+        categories = {
+            p["_id"]: p.get("category")
+            for p in self.db.parts.find({"_id": {"$in": [r["_id"] for r in rows]}}, {"category": 1})
+        }
+        totals: Dict[str, dict] = {}
+        for r in rows:
+            category = categories.get(r["_id"])
+            if not category or not r["ordered"]:
+                continue
+            e = totals.setdefault(category, {"ordered": 0, "good": 0, "orders": 0})
+            e["ordered"] += r["ordered"]
+            e["good"] += max(0, r["received"] - r["damaged"])
+            e["orders"] += int(r["orders"])
+        return {
+            c: {"rate": round(min(1.0, e["good"] / e["ordered"]), 2), "orders": e["orders"]}
+            for c, e in totals.items()
+        }
 
     # ------------------------------------------------- #46 learning history
     def get_source_history(self, dealership_id: str, repair_order_id: Optional[str] = None,

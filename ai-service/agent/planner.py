@@ -86,39 +86,84 @@ def blended_fill_rate(rate: Optional[float], orders: int, prior: Optional[float]
     return round((observed + prior * PRIOR_FILL_ORDERS) / (orders + PRIOR_FILL_ORDERS), 2)
 
 
-def apply_fill_rates(options: List[dict], fill_rates: Dict[str, dict]) -> List[dict]:
+def _record(entry) -> dict:
+    entry = entry or {}
+    return {"rate": entry.get("rate"), "orders": int(entry.get("orders") or 0)}
+
+
+def fill_rate_evidence(entry: Optional[dict], category: Optional[str],
+                       category_rates: Optional[Dict[str, dict]], overall: Optional[float]):
+    """#152: what to judge one source by, in this order:
+        1. this store's own orders from it        ("history" / "blended")
+        2. the same source at other stores        ("group")
+        3. the part category's average            ("category")
+        4. the average of all known sources       ("prior")
+    Returns (own record, prior rate, prior basis, prior description).
+
+    Older tools (and tests) send one record per source with no "store" key:
+    that record is treated as the source's own, as before #152."""
+    entry = entry or {}
+    if "store" in entry:
+        own = _record(entry.get("store"))
+        group = _record(entry)
+    else:
+        own, group = _record(entry), None
+
+    if group and group["orders"] >= MIN_FILL_HISTORY and group["orders"] > own["orders"]:
+        return own, group["rate"], "group", f"same source at other stores ({group['orders']} orders)"
+    cat = (category_rates or {}).get(category) if category else None
+    if cat and int(cat.get("orders") or 0) >= MIN_FILL_HISTORY:
+        return own, round(float(cat["rate"]), 2), "category", f"{category} parts average ({int(cat['orders'])} orders)"
+    if overall is not None:
+        return own, overall, "prior", "average of all known sources"
+    return own, None, None, None
+
+
+def apply_fill_rates(options: List[dict], fill_rates: Dict[str, dict],
+                     category: Optional[str] = None,
+                     category_rates: Optional[Dict[str, dict]] = None) -> List[dict]:
     """#27 phantom stock: count only the units a source is expected to really
     deliver (listed x fill rate, rounded down).
 
-    #151 cold start: a source with little or no history starts from the
-    average fill rate of all known sources (fill_rate_prior) instead of being
-    trusted blindly, and its own deliveries take over gradually. An unproven
-    source (fewer than MIN_FILL_HISTORY orders) still counts at least one unit
-    when it lists any, so a single listed part is never wiped out by a guess.
+    #151 cold start: a source with little or no record of its own starts from
+    a prior, and its own deliveries take over gradually. An unproven source
+    (fewer than MIN_FILL_HISTORY orders of its own) still counts at least one
+    unit when it lists any, so a single listed part is never wiped out by a guess.
+
+    #152 pooled history: the prior is the best evidence available, in order:
+    the same source at other stores of the group, then the part category's
+    average, then the average of all sources (fill_rate_evidence).
+
     fillRateBasis says where the number came from: "history" (enough orders
-    of its own), "blended" (a few orders plus the prior), "prior" (none of its
-    own) or None (no delivery data anywhere yet: listed stock used as is)."""
-    prior = fill_rate_prior(fill_rates)
+    at this store), "blended" (a few orders here plus the prior), "group",
+    "category" or "prior" (nothing here yet), or None (no delivery data
+    anywhere: listed stock used as is). fillRateSource says it in words."""
+    overall = fill_rate_prior(fill_rates)
     adjusted = []
     for o in options:
-        history = (fill_rates or {}).get(option_key(o)) or {}
-        orders = int(history.get("orders", 0))
+        entry = (fill_rates or {}).get(option_key(o))
+        own, prior, prior_basis, prior_text = fill_rate_evidence(entry, category, category_rates, overall)
+        orders = own["orders"]
         listed = o["availableQuantity"]
-        rate = blended_fill_rate(history.get("rate"), orders, prior)
+        rate = blended_fill_rate(own["rate"], orders, prior)
         if orders >= MIN_FILL_HISTORY:
-            basis = "history"
+            basis, source = "history", f"this store's {orders} orders"
         elif rate is None:
-            basis = None
+            basis, source = None, None
+        elif orders:
+            basis, source = "blended", f"{orders} order(s) here, blended with the {prior_text}"
         else:
-            basis = "blended" if orders else "prior"
+            basis, source = prior_basis, prior_text
         o = {
             **o,
             "listedQuantity": listed,
             "fillRate": rate,
             "fillOrders": orders,
-            "fillRateObserved": history.get("rate") if orders else None,
+            "fillRateObserved": own["rate"] if orders else None,
             "fillRateBasis": basis,
+            "fillRateSource": source,
             "fillPrior": prior,
+            "fillPriorBasis": prior_basis,
         }
         if rate is not None:
             expected = int(listed * rate)  # round down
@@ -372,20 +417,29 @@ def fill_warnings(plan: dict, shortages: List[dict]) -> List[str]:
     for src in plan["sources"]:
         key = f"{src['sourceType']}:{src['sourceId']}"
         o = options.get((src["partId"], key))
+        own_record = o and o.get("fillOrders", 0) >= MIN_FILL_HISTORY
+        group_record = o and o.get("fillRateBasis") == "group"  # #152: poor record at other stores
         if (
             not o
             or o.get("fillRate") is None
             or o["fillRate"] >= LOW_FILL_RATE
-            or o.get("fillOrders", 0) < MIN_FILL_HISTORY  # #151: a prior is not a record
+            or not (own_record or group_record)  # #151: a category or overall prior is not a record
             or key in seen
         ):
             continue
         seen.add(key)
-        warnings.append(
-            f"{src['sourceName']} has delivered only {round((o.get('fillRateObserved') or o['fillRate']) * 100)}% of ordered units "
-            f"over {o['fillOrders']} recent orders, so the plan counts {o['availableQuantity']} "
-            f"of the {o['listedQuantity']} they list."
-        )
+        if own_record:
+            warnings.append(
+                f"{src['sourceName']} has delivered only {round((o.get('fillRateObserved') or o['fillRate']) * 100)}% of ordered units "
+                f"over {o['fillOrders']} recent orders, so the plan counts {o['availableQuantity']} "
+                f"of the {o['listedQuantity']} they list."
+            )
+        else:
+            warnings.append(
+                f"{src['sourceName']} is new to this store but has delivered only {round(o['fillRate'] * 100)}% "
+                f"of ordered units at other stores ({o['fillRateSource']}), so the plan counts "
+                f"{o['availableQuantity']} of the {o['listedQuantity']} they list."
+            )
     return warnings
 
 
@@ -490,6 +544,7 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
                 "score": o.get("score"),
                 "fillRate": o.get("fillRate"),
                 "fillRateBasis": o.get("fillRateBasis"),  # #151
+                "fillRateSource": o.get("fillRateSource"),  # #152
                 "distanceKm": o.get("distanceKm"),  # #59
                 "co2Kg": o.get("co2Kg"),
             })
