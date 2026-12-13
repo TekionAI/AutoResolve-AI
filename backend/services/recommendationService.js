@@ -1,6 +1,8 @@
 const Inventory = require("../models/Inventory");
 const Recommendation = require("../models/Recommendation");
-const { findSourceOptions } = require("./sourcingService");
+const { findSourceOptions, normalizePriority } = require("./sourcingService");
+const Dealership = require("../models/Dealership");
+const { planCo2Kg } = require("../utils/emissions");
 const { onOrderFor } = require("./stockAllocationService");
 const { declinedSourcesFor } = require("./transferService");
 const {
@@ -69,13 +71,18 @@ const computeShortage = async (repairOrder, item, ignoreIncomingStockIds = []) =
 // repairOrder must have requiredParts.part populated.
 // ignoreIncomingStockIds: deliveries not to count as "on order" (task #21:
 // a delayed delivery, so the plan looks for a faster alternative).
+// replanContext (#63): why this plan was made again (a vendor delay), shown
+// on the recommendation; null for an ordinary plan, which also clears it.
 const generateRecommendationsForRepairOrder = async (
   repairOrder,
-  { ignoreIncomingStockIds = [], trigger = null } = {}
+  { ignoreIncomingStockIds = [], trigger = null, replanContext = null } = {}
 ) => {
   // #24: with AGENT_ENABLED=true the LangGraph agent builds the plan. If it
   // is off, down or slow, the formula below runs instead, so the demo never
   // depends on the agent.
+  // #58: why the agent was not used (shown on the formula plan)
+  let fallbackReason = agentEnabled() ? null : "The AI agent is switched off (AGENT_ENABLED)";
+
   if (agentEnabled()) {
     try {
       return await generateAgentRecommendations(repairOrder, {
@@ -84,13 +91,27 @@ const generateRecommendationsForRepairOrder = async (
           (ignoreIncomingStockIds.length > 0 ? "eta_slip" : "manual"),
         shortageFor: (item) =>
           computeShortage(repairOrder, item, ignoreIncomingStockIds),
+        replanContext,
       });
     } catch (error) {
       console.warn(
         `Agent unavailable for ${repairOrder.roNumber}, using the formula: ${error.message}`
       );
+      fallbackReason = error.simulated
+        ? "AI service down (simulated outage for the demo)"
+        : error.code === "ECONNREFUSED" || error.code === "ENOTFOUND"
+          ? "AI service unreachable"
+          : error.code === "ECONNABORTED"
+            ? "AI service too slow to answer"
+            : "AI agent failed";
     }
   }
+
+  // #57: the manager's priority applies to the formula too
+  const dealershipSettings = await Dealership.findById(repairOrder.dealership)
+    .select("sourcingPriority")
+    .lean();
+  const priority = normalizePriority(dealershipSettings?.sourcingPriority);
 
   const generatedRecommendations = [];
 
@@ -110,7 +131,7 @@ const generateRecommendationsForRepairOrder = async (
       repairOrder.dealership,
       part._id,
       shortageQuantity,
-      { excludeDealershipIds: excludedSourceIds }
+      { excludeDealershipIds: excludedSourceIds, priority }
     );
 
     const combinedPlan = sourcingResult.combinedPlan;
@@ -134,6 +155,7 @@ const generateRecommendationsForRepairOrder = async (
       estimatedDeliveryHours: source.estimatedDeliveryHours,
       estimatedCost: source.estimatedCost,
       score: source.score,
+      co2Kg: source.co2Kg ?? null, // #59
     }));
 
     const bestSource = allocatedSources[0] || null;
@@ -230,6 +252,8 @@ const generateRecommendationsForRepairOrder = async (
         reliabilityScore: source.reliabilityScore,
         score: source.score,
         canFulfilEntireQuantity: source.canFulfilEntireQuantity,
+        distanceKm: source.distanceKm ?? null, // #59
+        co2Kg: source.co2Kg ?? null,
       })),
 
       shortageDetails: {
@@ -245,9 +269,16 @@ const generateRecommendationsForRepairOrder = async (
       status: "Pending",
       // #24: clear agent fields if an earlier agent plan is being replaced
       generatedBy: "formula",
+      sourcingPriority: priority, // #57
+      co2Kg: proposedSources.length ? planCo2Kg(allocatedSources) : null, // #59
+      fallbackReason: fallbackReason
+        ? `${fallbackReason}; planned with the backup formula` +
+          (sourcingResult.rankedBy === "javascript" ? " and the backend's own ranking" : "")
+        : null,
       agent: { trace: [] },
       customerMessage: {},
       alternatePart: {},
+      replanContext, // #63
       // The formula plans no booking. Clear any slot left by an earlier agent
       // plan, or the page shows an old (even past) return slot.
       proposedSchedule: {

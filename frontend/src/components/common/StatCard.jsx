@@ -1,28 +1,19 @@
-
 import React from 'react';
 
+// #62: a stat is its label and its figure. No stripe, dot or hover lift:
+// the accent is kept for actions and live state.
 export default function StatCard({
   title,
   value,
-  colorClass = "text-white"
+  colorClass = "text-ink"
 }) {
   return (
-    <div
-      className={`relative overflow-hidden bg-[#1F2937] p-6 rounded-xl border border-white/10 shadow-sm
-        transition-all duration-200 hover:-translate-y-1
-        hover:shadow-lg hover:border-[#00C3B4]/40 ${colorClass}`}
-    >
-      <div className="absolute top-0 left-0 w-1 h-full bg-[#00C3B4]/70 rounded-l-xl" />
+    <div className={`card card-pad ${colorClass}`}>
+      <p className="mb-2 text-sm font-medium text-muted">
+        {title}
+      </p>
 
-      <div className="flex items-center justify-between mb-3">
-        <p className="text-slate-400 text-sm font-medium">
-          {title}
-        </p>
-
-        <span className="w-2 h-2 rounded-full bg-[#00C3B4]" />
-      </div>
-
-      <h3 className="text-3xl font-bold tracking-tight">
+      <h3 className="num text-3xl font-bold tracking-tight">
         {value}
       </h3>
     </div>

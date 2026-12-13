@@ -1,9 +1,190 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: restyle
+ * paper: oklch(21% 0.032 265) · accent: oklch(73.5% 0.129 185) · display: Inter · body: Inter
+ * nav: kept (sidebar and top bar) · signature: kept (the before/after schedule and the repair-order timeline) · states: loading, empty, error, full where the screens have logic for them
+ * axes: dark-slate/inter/teal · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P3 H- E3 S4 R4 V3 · weakest: E, the screens keep their own layouts (restyle depth); the system is now one set of tokens, one card, one type scale */
+/* Hallmark · waive 28b · the video only appears after the receiver taps Scan, inside the Receiving modal, never the first screen · it is the live camera feed for barcode scanning, so there is no still frame to show before the camera starts */
+/* Hallmark · dismissed 49 · the three long labels are full-width disclosure rows (agent trace, timeline steps, learned suppliers) that are meant to wrap on a phone */
+/* Hallmark · dismissed 70 · Stock received, Part reserved and the signed-up date are all shown only after an awaited API call returns, so each success has a real request behind it */
+@import "./tokens.css";
+@import "./base.css" layer(base);
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer base { body { @apply bg-dark-900 text-slate-200 antialiased; } }
+/*
+ * #62: the shared look. Pages use these classes instead of repeating long
+ * utility strings, so every page has the same cards, headings and buttons.
+ *   Type: page title 24px · section 18px · card title 16px · body 14px · caption 12px (1.2 ratio)
+ *   Space: cards p-5 (p-6 on md and up) · 24px between page sections
+ *   Accent: the primary action, the current selection and live state, nothing else
+ */
+@layer base {
+  body { @apply bg-paper font-sans text-ink-2 antialiased; }
+  h1, h2, h3, h4 { @apply font-display text-ink; }
+  /* app screens: headings sit in toolbars and card headers, so no reading-measure cap and normal leading */
+  h1, h2, h3 { max-width: none; line-height: 1.25; }
+  ::selection { @apply bg-brand-500/30 text-ink; }
+  :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+  /* the pressed state: a 1px settle, no colour change */
+  button:not(:disabled):active, a:active, [role="button"]:active { transform: translateY(1px); }
+}
+
+@layer components {
+  /* surfaces: one card, and a tonal well for grouping inside it (never a second card) */
+  .card { @apply rounded-card border border-rule bg-paper-2 shadow-card; }
+  .card-pad { @apply p-5 md:p-6; }
+  .card-inset { @apply rounded-lg bg-paper/60; }
+
+  /* type */
+  .page-title { @apply text-2xl font-bold tracking-tight text-ink; }
+  .page-subtitle { @apply mt-1 text-sm text-muted; }
+  .section-title { @apply text-lg font-semibold text-ink; }
+  .card-title { @apply text-base font-semibold text-ink; }
+  .label { @apply text-xs font-medium text-muted; }
+
+  /* controls: 36px tall, 44px hit area on touch */
+  .btn {
+    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
+      transition-colors duration-micro ease-out disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary { @apply btn bg-accent font-semibold text-brand-ink hover:bg-brand-400; }
+  .btn-primary:not(:disabled):hover { box-shadow: 0 6px 18px -6px color-mix(in oklab, var(--color-accent) 60%, transparent); }
+  .btn-secondary { @apply btn border border-rule-2 bg-paper-3 text-ink hover:bg-rule-2; }
+  .btn-ghost { @apply btn text-ink-2 hover:bg-paper-3 hover:text-ink; }
+  .input {
+    @apply w-full rounded-lg border border-rule-2 bg-paper px-3 py-2 text-sm text-ink placeholder-muted-2
+      transition-colors duration-micro focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30;
+  }
+  .link { @apply font-medium text-brand-300 hover:text-brand-200; }
+  .num { font-variant-numeric: tabular-nums; }
+}
+
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: #0f172a; }
-::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #475569; }
+::-webkit-scrollbar-track { background: var(--color-paper); }
+::-webkit-scrollbar-thumb { background: var(--color-paper-3); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-rule-2); }
+
+/*
+ * Phones (below md, 768px): a <table class="rtable"> shows each row as a
+ * stacked block, one "label   value" line per cell, instead of a wide table
+ * that scrolls sideways and hides its last columns. utils/tableLabels.js
+ * copies each column's header into the cells' data-label.
+ */
+@media (max-width: 767.98px) {
+  table.rtable,
+  table.rtable > tbody,
+  table.rtable > tbody > tr,
+  table.rtable > tbody > tr > td { display: block; width: 100%; min-width: 0; }
+  table.rtable > thead { display: none; }
+  table.rtable > tbody > tr { padding: 12px 16px; border-bottom: 1px solid var(--color-rule); }
+  table.rtable > tbody > tr:last-child { border-bottom: 0; }
+  /* label floats left, the cell's own content (one line or several blocks)
+     sits right-aligned beside it, so multi-part cells don't squeeze into a row */
+  table.rtable > tbody > tr > td {
+    display: block; padding: 4px 0 !important; text-align: right !important;
+    white-space: normal !important; border: 0 !important; overflow-wrap: anywhere;
+  }
+  table.rtable > tbody > tr > td::before {
+    content: attr(data-label); float: left; max-width: 45%; margin-right: 16px;
+    text-align: left; font-size: 12px; line-height: 1.6; color: var(--color-muted);
+  }
+  table.rtable > tbody > tr > td::after { content: ""; display: table; clear: both; }
+  table.rtable > tbody > tr > td[data-label=""]::before { content: none; }
+  /* the first column names the row: full width, left, no label */
+  table.rtable > tbody > tr > td:first-child { text-align: left !important; font-weight: 600; color: var(--color-ink); padding-bottom: 6px !important; }
+  table.rtable > tbody > tr > td:first-child::before { content: none; }
+  /* a full-width message row (colSpan) stays as it is */
+  table.rtable > tbody > tr > td[colspan]::before { content: none; }
+  table.rtable > tbody > tr > td[colspan] { text-align: center !important; }
+}
+
+/* Phones: summary stat rows sit two to a line, so their cards are tighter */
+@media (max-width: 639.98px) {
+  .stat-grid { gap: 12px; }
+  .stat-grid > * { padding: 14px !important; min-width: 0; }
+  .stat-grid > * p:first-child { font-size: 12px; line-height: 1.3; }
+  .stat-grid .text-3xl { font-size: 1.5rem; line-height: 2rem; margin-top: 6px; }
+  .stat-grid .text-xs { font-size: 11px; }
+}
+@media (max-width: 767.98px) {
+  /* a cell whose content is a flex row (icon + value) also sits on the right */
+  table.rtable > tbody > tr > td:not(:first-child) > :is(.flex, .inline-flex) { justify-content: flex-end; }
+}
+
+
+/* =====================================================================
+ * Theme and motion (light / dark mode, accent tone, small effects).
+ * Durations come from tokens.css; base.css turns all of it off for
+ * people who ask their system for reduced motion.
+ * ===================================================================== */
+
+/* The page colour with a faint glow of the accent tone in two corners.
+   It follows the theme and the accent, so the tone feels alive without
+   decorating anything that carries meaning. */
+.app-canvas {
+  background:
+    radial-gradient(900px 420px at 100% -8%, color-mix(in oklab, var(--color-accent) var(--glow-strength), transparent), transparent 70%),
+    radial-gradient(700px 360px at -8% 108%, color-mix(in oklab, var(--color-accent) calc(var(--glow-strength) * 0.55), transparent), transparent 70%),
+    var(--color-paper);
+  transition: background-color var(--dur-long) var(--ease-out);
+}
+.topbar { background: color-mix(in oklab, var(--color-paper) 78%, transparent); }
+
+/* Switching theme: a circular reveal (ThemeContext) where the browser has
+   view transitions; elsewhere a short colour cross-fade. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+.theme-fade, .theme-fade *, .theme-fade *::before, .theme-fade *::after {
+  transition: background-color 300ms var(--ease-out), border-color 300ms var(--ease-out),
+    color 300ms var(--ease-out), fill 300ms var(--ease-out), box-shadow 300ms var(--ease-out) !important;
+}
+
+/* Sun / moon in the top bar turn into each other */
+.theme-icon { position: absolute; transition: transform 480ms var(--ease-out), opacity 260ms var(--ease-out); }
+.theme-icon[data-show="false"] { opacity: 0; transform: rotate(-90deg) scale(0.4); }
+.theme-icon[data-show="true"] { opacity: 1; transform: rotate(0) scale(1); }
+
+/* Logo mark: a soft wash of the accent */
+.brand-mark {
+  background: linear-gradient(135deg, color-mix(in oklab, var(--color-accent) 24%, transparent), color-mix(in oklab, var(--color-accent) 6%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 22%, transparent);
+}
+
+/* Each page rises in when you open it */
+@keyframes ar-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ar-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes ar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes ar-badge { 0% { transform: scale(0.4); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.page-enter { animation: ar-rise var(--dur-long) var(--ease-out) both; }
+.pop-in { animation: ar-pop var(--dur-short) var(--ease-out) both; transform-origin: top right; }
+.nav-indicator { animation: ar-grow var(--dur-short) var(--ease-out) both; }
+.badge-pop { animation: ar-badge 360ms var(--ease-out) both; }
+
+/* Summary stat cards: arrive one after another, lift a little on hover */
+.stat-grid > * {
+  animation: ar-rise 480ms var(--ease-out) both;
+  transition: transform var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out);
+}
+.stat-grid > *:nth-child(2) { animation-delay: 50ms; }
+.stat-grid > *:nth-child(3) { animation-delay: 100ms; }
+.stat-grid > *:nth-child(4) { animation-delay: 150ms; }
+.stat-grid > *:nth-child(n + 5) { animation-delay: 200ms; }
+@media (hover: hover) {
+  .stat-grid > *:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--color-accent) 35%, var(--color-rule));
+    box-shadow: var(--shadow-pop);
+  }
+}
+
+/* Cards and controls change colour smoothly (hover, focus, theme) */
+.card { transition: border-color var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out), background-color var(--dur-short) var(--ease-out); }
+.accent-swatch { box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.12); }
+
+/* Light theme details the tokens alone can't express */
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: var(--color-rule-2); }
+[data-theme="light"] .app-canvas { background-color: var(--color-paper); }

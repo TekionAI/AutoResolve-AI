@@ -19,6 +19,8 @@ import { toast } from 'react-toastify';
 
 import { recommendationService, REJECTION_REASONS } from '../services/recommendationService';
 import LearningPanel from '../components/decision/LearningPanel';
+import PlanControls from '../components/decision/PlanControls';
+import { ReplanBanner } from '../components/decision/VendorSlipStory';
 import { repairOrderService } from '../services/repairOrderService';
 import Loading from '../components/common/Loading';
 import {
@@ -28,6 +30,8 @@ import {
   CostComparisonCard,
   GuardrailsCard,
   LearnedNotes,
+  FallbackBanner,
+  Co2Note,
   ReliabilityWarnings,
   ScheduleCard,
   SmsPreviewCard
@@ -60,7 +64,6 @@ export default function AIDecisionCentre() {
         data.filter(ro => ro.isBlocked === true)
       );
     } catch (err) {
-      console.error(err);
       setError(
         err.response?.data?.message ||
         'Unable to load blocked repair orders.'
@@ -102,8 +105,6 @@ export default function AIDecisionCentre() {
         toast.success('Sourcing recommendations generated.');
       }
     } catch (err) {
-      console.error('Recommendation generation error:', err);
-
       setError(
         err.response?.data?.message ||
         'Unable to generate recommendations.'
@@ -136,8 +137,6 @@ export default function AIDecisionCentre() {
         )
       );
     } catch (err) {
-      console.error(err);
-
       toast.error(
         err.response?.data?.message ||
         'Could not approve recommendation.'
@@ -168,7 +167,6 @@ export default function AIDecisionCentre() {
       setRejecting(null);
       setLearningKey(key => key + 1);
     } catch (err) {
-      console.error(err);
       toast.error(
         err.response?.data?.message ||
         'Could not reject recommendation.'
@@ -204,8 +202,6 @@ export default function AIDecisionCentre() {
       notifyDataChanged();
 
     } catch (err) {
-      console.error(err);
-
       toast.error(
         err.response?.data?.message ||
         'Could not apply recommendation.'
@@ -223,20 +219,16 @@ export default function AIDecisionCentre() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-500/30 bg-blue-500/10 text-blue-400">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-brand-500/30 bg-brand-500/10 text-brand-400">
             <BrainCircuit size={30} />
           </div>
 
           <div>
-            <p className="text-xs font-semibold tracking-widest text-blue-400">
-              INTELLIGENT OPERATIONS
-            </p>
-
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-white md:text-3xl">
+            <h1 className="page-title">
               AI Decision Centre
             </h1>
 
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="page-subtitle">
               Identify sourcing options and resolve parts shortages.
             </p>
           </div>
@@ -244,7 +236,7 @@ export default function AIDecisionCentre() {
 
         <button
           onClick={fetchRepairOrders}
-          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm font-medium text-white transition-all hover:border-dark-500 hover:bg-dark-700"
+          className="flex items-center gap-2 rounded-lg border border-dark-700 bg-dark-800 px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-dark-500 hover:bg-dark-700"
         >
           <RefreshCw size={16} />
           Refresh
@@ -252,30 +244,30 @@ export default function AIDecisionCentre() {
       </div>
 
       {/* Blocked Repair Orders */}
-      <section className="rounded-xl border border-dark-700 bg-dark-800 p-5 shadow-sm md:p-6">
+      <section className="card p-5 md:p-6">
 
         <div className="mb-2 flex items-center gap-3">
-          <div className="rounded-lg bg-red-500/10 p-2 text-red-400">
+          <div className="rounded-lg bg-error/10 p-2 text-error">
             <AlertTriangle size={19} />
           </div>
 
-          <h2 className="text-lg font-semibold text-white">
+          <h2 className="section-title">
             Blocked Repair Orders
           </h2>
 
-          <span className="ml-auto rounded-md border border-red-500/20 bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-400">
+          <span className="ml-auto rounded-md border border-error/20 bg-error/10 px-2.5 py-1 text-xs font-semibold text-error whitespace-nowrap">
             {repairOrders.length} Blocked
           </span>
         </div>
 
-        <p className="mb-5 text-sm text-slate-400">
+        <p className="mb-5 text-sm text-muted">
           Select a repair order waiting for parts to generate sourcing recommendations.
         </p>
 
         {repairOrders.length === 0 ? (
           <div className="rounded-lg border border-dark-700 bg-dark-900/50 p-5 text-center">
-            <CheckCircle className="mx-auto mb-2 text-emerald-400" size={25} />
-            <p className="text-sm font-medium text-slate-300">
+            <CheckCircle className="mx-auto mb-2 text-success" size={25} />
+            <p className="text-sm font-medium text-ink-2">
               No blocked repair orders found.
             </p>
           </div>
@@ -287,13 +279,13 @@ export default function AIDecisionCentre() {
             <select
               value={selectedRO}
               onChange={e => setSelectedRO(e.target.value)}
-              className="min-w-0 flex-1 rounded-lg border border-dark-600 bg-dark-900 px-4 py-3 text-sm text-white outline-none transition-colors focus:border-blue-500"
+              className="min-w-0 flex-1 rounded-lg border border-dark-600 bg-dark-900 px-4 py-3 text-sm text-ink outline-none transition-colors focus:border-brand-500"
             >
               <option value="">Select a blocked repair order</option>
 
               {repairOrders.map(ro => (
                 <option key={ro._id} value={ro._id}>
-                  {ro.roNumber} — {ro.customer?.name || 'Customer'} — {ro.blockedReason || 'Parts unavailable'}
+                  {ro.roNumber}: {ro.customer?.name || 'Customer'}, {ro.blockedReason || 'Parts unavailable'}
                 </option>
               ))}
             </select>
@@ -301,25 +293,28 @@ export default function AIDecisionCentre() {
             <button
               type="submit"
               disabled={generating || !selectedRO}
-              className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition-all hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 py-3 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {generating ? (
                 <RefreshCw size={17} className="animate-spin" />
               ) : (
                 <Search size={17} />
               )}
-              {generating ? 'Generating...' : 'Generate Solution'}
+              {generating ? 'Generating…' : 'Generate Solution'}
             </button>
           </form>
         )}
       </section>
 
       {/* #46 */}
+      {/* #57 / #58 */}
+      <PlanControls onChange={() => setLearningKey(key => key + 1)} />
+
       <LearningPanel refreshKey={learningKey} />
 
       {/* Error */}
       {error && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+        <div className="flex items-start gap-3 rounded-xl border border-error/30 bg-error/10 p-4 text-sm text-error">
           <AlertTriangle size={18} className="mt-0.5 shrink-0" />
           {error}
         </div>
@@ -372,21 +367,21 @@ const isFullyFulfilled = remainingShortage === 0;
         return (
           <section
             key={id || index}
-            className="overflow-hidden rounded-xl border border-dark-700 bg-dark-800 shadow-sm"
+            className="card overflow-hidden"
           >
 
             {/* Recommendation Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-dark-700 p-5">
               <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-blue-500/10 p-2 text-blue-400">
+                <div className="rounded-lg bg-brand-500/10 p-2 text-brand-400">
                   <BrainCircuit size={20} />
                 </div>
 
                 <div>
-                  <h2 className="font-semibold text-white">
+                  <h2 className="section-title">
                     Sourcing Recommendation {index + 1}
                     {rec.shortageDetails?.part?.name && (
-                      <span className="font-normal text-slate-400">
+                      <span className="font-normal text-muted">
                         {' '}· {rec.shortageDetails.part.name}
                         {rec.shortageDetails?.requiredQuantity
                           ? ` (${rec.shortageDetails.requiredQuantity} short)`
@@ -394,10 +389,17 @@ const isFullyFulfilled = remainingShortage === 0;
                       </span>
                     )}
                   </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs text-muted">
                     {rec.generatedBy === 'agent'
                       ? 'Planned by the AutoResolve agent'
+                      : rec.fallbackReason
+                      ? 'Planned by the backup formula'
                       : 'AI-assisted sourcing analysis'}
+                    {rec.sourcingPriority && rec.sourcingPriority !== 'balanced' && (
+                      <span className="ml-2 rounded bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand-500">
+                        {rec.sourcingPriority === 'fastest' ? 'Fastest' : 'Cheapest'} first
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -407,12 +409,12 @@ const isFullyFulfilled = remainingShortage === 0;
               <span
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
                   status === 'Applied'
-                    ? 'bg-emerald-500/10 text-emerald-400'
+                    ? 'bg-success/10 text-success'
                     : status === 'Approved'
-                    ? 'bg-blue-500/10 text-blue-400'
+                    ? 'bg-brand-500/10 text-brand-400'
                     : status === 'Rejected'
-                    ? 'bg-red-500/10 text-red-400'
-                    : 'bg-amber-500/10 text-amber-400'
+                    ? 'bg-error/10 text-error'
+                    : 'bg-warning/10 text-warning'
                 }`}
               >
                 {status}
@@ -422,29 +424,32 @@ const isFullyFulfilled = remainingShortage === 0;
 
             <div className="space-y-6 p-5">
 
-              {/* AI Explanation */}
-              <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-5">
-                <div className="mb-3 flex items-center gap-2">
-                  <Award className="text-blue-400" size={20} />
+              <ReplanBanner rec={rec} />
+              <FallbackBanner rec={rec} />
 
-                  <h3 className="font-semibold text-white">
+              {/* AI Explanation */}
+              <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-5">
+                <div className="mb-3 flex items-center gap-2">
+                  <Award className="text-brand-400" size={20} />
+
+                  <h3 className="card-title">
                     AI Recommended Decision
                   </h3>
                 </div>
 
-                <p className="text-sm leading-6 text-slate-300">
+                <p className="text-sm leading-6 text-ink-2">
                   {rec.explanation || 'No explanation available.'}
                 </p>
 
                 {bestSource && (
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-blue-500/10 pt-3">
-                    <span className="text-xs text-slate-400">
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-brand-500/10 pt-3">
+                    <span className="text-xs text-muted">
                       Highest-ranked source
                     </span>
-                    <span className="text-sm font-semibold text-blue-400">
+                    <span className="text-sm font-semibold text-brand-400">
                       {bestSource.sourceName}
                     </span>
-                    <span className="rounded-md bg-blue-500/10 px-2 py-1 text-xs font-semibold text-blue-300">
+                    <span className="rounded-md bg-brand-500/10 px-2 py-1 text-xs font-semibold text-brand-300">
                       {bestSource.score} points
                     </span>
                   </div>
@@ -465,10 +470,10 @@ const isFullyFulfilled = remainingShortage === 0;
 <div className="rounded-xl border border-dark-700 bg-dark-900/70 p-5">
   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h3 className="font-semibold text-white">
+      <h3 className="card-title">
         Combined Sourcing Plan
       </h3>
-      <p className="mt-1 text-xs text-slate-400">
+      <p className="mt-1 text-xs text-muted">
         Stock allocated across multiple sources
       </p>
     </div>
@@ -476,8 +481,8 @@ const isFullyFulfilled = remainingShortage === 0;
     <span
       className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
         isFullyFulfilled
-          ? 'bg-emerald-500/10 text-emerald-400'
-          : 'bg-amber-500/10 text-amber-400'
+          ? 'bg-success/10 text-success'
+          : 'bg-warning/10 text-warning'
       }`}
     >
       {isFullyFulfilled ? 'Fully Fulfillable' : 'Partially Fulfillable'}
@@ -486,29 +491,29 @@ const isFullyFulfilled = remainingShortage === 0;
 
   <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
     <div className="rounded-lg bg-dark-800 p-3">
-      <p className="text-xs text-slate-400">Required</p>
-      <p className="mt-1 text-xl font-bold text-white">
+      <p className="text-xs text-muted">Required</p>
+      <p className="mt-1 text-xl font-bold text-ink">
         {rec.shortageDetails?.requiredQuantity ?? 0}
       </p>
     </div>
 
     <div className="rounded-lg bg-dark-800 p-3">
-      <p className="text-xs text-slate-400">Allocated</p>
-      <p className="mt-1 text-xl font-bold text-emerald-400">
+      <p className="text-xs text-muted">Allocated</p>
+      <p className="mt-1 text-xl font-bold text-success">
         {totalAllocated}
       </p>
     </div>
 
     <div className="rounded-lg bg-dark-800 p-3">
-      <p className="text-xs text-slate-400">Remaining Shortage</p>
-      <p className="mt-1 text-xl font-bold text-amber-400">
+      <p className="text-xs text-muted">Remaining Shortage</p>
+      <p className="mt-1 text-xl font-bold text-warning">
         {remainingShortage}
       </p>
     </div>
 
     <div className="rounded-lg bg-dark-800 p-3">
-      <p className="text-xs text-slate-400">Combined Cost</p>
-      <p className="mt-1 text-xl font-bold text-white">
+      <p className="text-xs text-muted">Combined Cost</p>
+      <p className="mt-1 text-xl font-bold text-ink">
         ₹{combinedCost.toLocaleString('en-IN')}
       </p>
     </div>
@@ -519,25 +524,25 @@ const isFullyFulfilled = remainingShortage === 0;
       {proposedSources.map((source, sourceIndex) => (
         <div
           key={`${source.sourceType}-${source.dealership?._id || source.vendor?._id || sourceIndex}`}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dark-700 bg-dark-800 p-3"
+          className="card-inset flex flex-wrap items-center justify-between gap-3 p-3"
         >
           <div>
-            <p className="text-sm font-semibold text-white">
+            <p className="text-sm font-semibold text-ink">
               {source.sourceName ||
                 source.dealership?.name ||
                 source.vendor?.name ||
                 'Sourcing partner'}
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted">
               {source.sourceType} · {source.location}
             </p>
           </div>
 
           <div className="text-right">
-            <p className="text-sm font-bold text-emerald-400">
+            <p className="text-sm font-bold text-success">
               {source.quantity} units
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted">
               ₹{Number(source.estimatedCost || 0).toLocaleString('en-IN')}
             </p>
           </div>
@@ -545,14 +550,16 @@ const isFullyFulfilled = remainingShortage === 0;
       ))}
     </div>
   ) : (
-    <p className="mt-4 text-sm text-slate-400">
+    <p className="mt-4 text-sm text-muted">
       No external stock is currently available for allocation.
     </p>
   )}
 
-  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-dark-700 pt-3 text-sm text-slate-300">
-    <Clock size={15} className="text-slate-400" />
+  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-dark-700 pt-3 text-sm text-ink-2">
+    <Clock size={15} className="text-muted" />
     Estimated combined delivery: {combinedDelivery} hrs
+    <span className="mx-1 text-muted-2">·</span>
+    <Co2Note rec={rec} />
   </div>
 </div>
 
@@ -560,30 +567,30 @@ const isFullyFulfilled = remainingShortage === 0;
               <div>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-semibold text-white">
+                    <h3 className="card-title">
                       Alternative Sourcing Options
                     </h3>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted">
                       Compare eligible sources before applying the recommendation
                     </p>
                   </div>
 
-                  <span className="rounded-md border border-dark-700 bg-dark-900 px-3 py-1.5 text-xs text-slate-400">
+                  <span className="rounded-md border border-dark-700 bg-dark-900 px-3 py-1.5 text-xs text-muted">
                     {sourcingOptions.length} options evaluated
                   </span>
                 </div>
 
                 {sourcingOptions.length === 0 ? (
                   <div className="rounded-lg border border-dark-700 bg-dark-900/50 p-5 text-center">
-                    <Package className="mx-auto mb-2 text-slate-500" size={24} />
-                    <p className="text-sm text-slate-400">
+                    <Package className="mx-auto mb-2 text-muted" size={24} />
+                    <p className="text-sm text-muted">
                       No sourcing options available.
                     </p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto rounded-lg border border-dark-700">
-                    <table className="w-full min-w-[850px] text-left text-sm">
-                      <thead className="bg-dark-900 text-xs uppercase tracking-wide text-slate-400">
+                    <table className="rtable w-full text-left text-sm md:min-w-[850px]">
+                      <thead className="bg-dark-900 text-xs text-muted">
                         <tr>
                           <th className="px-4 py-4">Source</th>
                           <th className="px-4 py-4">Type</th>
@@ -591,6 +598,7 @@ const isFullyFulfilled = remainingShortage === 0;
                           <th className="px-4 py-4">Total Cost</th>
                           <th className="px-4 py-4">Delivery</th>
                           <th className="px-4 py-4">Reliability</th>
+                          <th className="px-4 py-4" title="Estimate: one van round trip, 0.25 kg CO₂ per km">CO₂</th>
                           <th className="px-4 py-4">Score</th>
                         </tr>
                       </thead>
@@ -606,20 +614,20 @@ const isFullyFulfilled = remainingShortage === 0;
                               <tr
                                 key={option._id}
                                 className={`border-t border-dark-700 transition-colors hover:bg-dark-700/30 ${
-                                  isBest ? 'bg-blue-500/5' : ''
+                                  isBest ? 'bg-brand-500/5' : ''
                                 }`}
                               >
                                 <td className="px-4 py-4">
-                                  <div className="font-semibold text-white">
+                                  <div className="font-semibold text-ink">
                                     {option.sourceName}
                                   </div>
 
-                                  <div className="mt-1 text-xs text-slate-500">
+                                  <div className="mt-1 text-xs text-muted">
                                     {option.location}
                                   </div>
 
                                   {isBest && (
-                                    <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-400">
+                                    <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-success/10 px-2 py-1 text-xs font-semibold text-success">
                                       <CheckCircle size={12} />
                                       Recommended
                                     </span>
@@ -628,54 +636,69 @@ const isFullyFulfilled = remainingShortage === 0;
                                   <LearnedNotes option={option} />
                                 </td>
 
-                                <td className="px-4 py-4 text-slate-300">
+                                <td className="px-4 py-4 text-ink-2">
                                   {option.sourceType}
                                 </td>
 
-                                <td className="px-4 py-4 text-slate-300">
+                                <td className="px-4 py-4 text-ink-2">
                                   {option.availableQuantity} units
                                 </td>
 
                                 <td className="px-4 py-4">
                                   {option.quantity > 0 ? (
-                                    <span className="font-semibold text-white">
+                                    <span className="font-semibold text-ink">
                                       ₹{(
                                         option.unitPrice * option.quantity
                                       ).toLocaleString('en-IN')}
                                     </span>
                                   ) : (
                                     <>
-                                      <span className="text-slate-300">
+                                      <span className="text-ink-2">
                                         ₹{Number(option.unitPrice || 0).toLocaleString('en-IN')}/unit
                                       </span>
-                                      <div className="mt-1 text-xs text-slate-500">
+                                      <div className="mt-1 text-xs text-muted">
                                         Not in plan
                                       </div>
                                     </>
                                   )}
                                 </td>
 
-                                <td className="px-4 py-4 text-slate-300">
+                                <td className="px-4 py-4 text-ink-2">
                                   <span className="flex items-center gap-2">
-                                    <Clock size={14} className="text-slate-500" />
+                                    <Clock size={14} className="text-muted" />
                                     {option.estimatedDeliveryHours} hrs
                                   </span>
                                   {option.quotedDeliveryHours != null &&
                                     option.quotedDeliveryHours !== option.estimatedDeliveryHours && (
-                                    <div className="mt-1 text-xs text-slate-500">
+                                    <div className="mt-1 text-xs text-muted">
                                       quoted {option.quotedDeliveryHours} hrs
                                     </div>
                                   )}
                                 </td>
 
-                                <td className="px-4 py-4 text-slate-300">
+                                <td className="px-4 py-4 text-ink-2">
                                   <span className="flex items-center gap-2">
-                                    <ShieldCheck size={14} className="text-slate-500" />
+                                    <ShieldCheck size={14} className="text-muted" />
                                     {option.reliabilityScore}%
                                   </span>
                                 </td>
 
-                                <td className="px-4 py-4 font-bold text-blue-400">
+                                <td className="px-4 py-4 text-ink-2">
+                                  {option.co2Kg != null ? (
+                                    <>
+                                      <span className="text-success/90">~{option.co2Kg} kg</span>
+                                      {option.distanceKm != null && (
+                                        <div className="mt-1 text-xs text-muted">
+                                          {Math.round(option.distanceKm)} km away
+                                        </div>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="text-muted">Not known</span>
+                                  )}
+                                </td>
+
+                                <td className="px-4 py-4 font-bold text-brand-400">
                                   {Number(option.score).toFixed(2)}
                                 </td>
                               </tr>
@@ -699,7 +722,7 @@ const isFullyFulfilled = remainingShortage === 0;
                     <button
                       onClick={() => setRejecting({ id, reason: REJECTION_REASONS[0], note: '' })}
                       disabled={processingId === id}
-                      className="flex items-center gap-2 rounded-lg border border-red-500/40 px-5 py-2.5 text-sm font-semibold text-red-400 transition-all hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex items-center gap-2 rounded-lg border border-error/40 px-5 py-2.5 text-sm font-semibold text-error transition-colors hover:bg-error/10 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <XCircle size={17} />
                       Reject
@@ -707,12 +730,12 @@ const isFullyFulfilled = remainingShortage === 0;
                   )}
 
                   {rejecting?.id === id && (
-                    <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3">
-                      <span className="text-sm text-slate-300">Why?</span>
+                    <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-error/30 bg-error/5 p-3">
+                      <span className="text-sm text-ink-2">Why?</span>
                       <select
                         value={rejecting.reason}
                         onChange={e => setRejecting({ ...rejecting, reason: e.target.value })}
-                        className="rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-white outline-none focus:border-red-400"
+                        className="rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-ink outline-none focus:border-error"
                       >
                         {REJECTION_REASONS.map(reason => (
                           <option key={reason} value={reason}>{reason}</option>
@@ -723,18 +746,18 @@ const isFullyFulfilled = remainingShortage === 0;
                         maxLength={300}
                         onChange={e => setRejecting({ ...rejecting, note: e.target.value })}
                         placeholder="Note (optional)"
-                        className="min-w-[180px] flex-1 rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-white outline-none focus:border-red-400"
+                        className="min-w-[180px] flex-1 rounded-lg border border-dark-600 bg-dark-900 px-3 py-2 text-sm text-ink outline-none focus:border-error"
                       />
                       <button
                         onClick={rejectRecommendation}
                         disabled={processingId === id}
-                        className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                        className="rounded-lg bg-error px-4 py-2 text-sm font-semibold text-on-solid hover:bg-error/90 disabled:opacity-50"
                       >
-                        {processingId === id ? 'Rejecting...' : 'Reject plan'}
+                        {processingId === id ? 'Rejecting…' : 'Reject plan'}
                       </button>
                       <button
                         onClick={() => setRejecting(null)}
-                        className="rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white"
+                        className="rounded-lg px-3 py-2 text-sm text-muted hover:text-ink"
                       >
                         Cancel
                       </button>
@@ -742,7 +765,7 @@ const isFullyFulfilled = remainingShortage === 0;
                   )}
 
                   {status === 'Rejected' && (
-                    <p className="flex items-center gap-2 text-sm text-red-300">
+                    <p className="flex items-center gap-2 text-sm text-error">
                       <XCircle size={18} />
                       Rejected{rec.review?.reason ? `: ${rec.review.reason.toLowerCase()}` : ''}.
                       Generate again and AutoResolve will plan without this supplier for this job.
@@ -753,11 +776,11 @@ const isFullyFulfilled = remainingShortage === 0;
                     <button
                       onClick={() => approveRecommendation(id)}
                       disabled={processingId === id}
-                      className="flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <CheckCircle size={17} />
                       {processingId === id
-                        ? 'Processing...'
+                        ? 'Processing…'
                         : 'Approve Recommendation'}
                     </button>
                   )}
@@ -766,17 +789,17 @@ const isFullyFulfilled = remainingShortage === 0;
                     <button
                       onClick={() => applyRecommendation(id)}
                       disabled={processingId === id}
-                      className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex items-center gap-2 rounded-lg bg-success px-5 py-2.5 text-sm font-semibold text-on-solid transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Play size={17} />
                       {processingId === id
-                        ? 'Applying...'
+                        ? 'Applying…'
                         : 'Apply Recommendation'}
                     </button>
                   )}
 
                   {status === 'Applied' && (
-                    <p className="flex items-center gap-2 text-sm font-medium text-emerald-400">
+                    <p className="flex items-center gap-2 text-sm font-medium text-success">
                       <CheckCircle size={18} />
                       Recommendation successfully applied.
                     </p>

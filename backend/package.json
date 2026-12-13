@@ -21,7 +21,8 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "luxon": "^3.5.0",
-    "mongoose": "^9.10.2"
+    "mongoose": "^9.10.2",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "nodemon": "^3.1.11"

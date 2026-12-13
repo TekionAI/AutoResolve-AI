@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Dict, List, Optional, TypedDict
 from zoneinfo import ZoneInfo
 
-from . import guardrails, planner
+from . import emissions, guardrails, planner
 from .llm import llm_decide, llm_provider, take_last_usage
 from .scheduling import find_slot
 
@@ -35,6 +35,7 @@ class AgentState(TypedDict, total=False):
     tools: Any
     ro: dict
     dealership: dict
+    priority: str  # #57: balanced | fastest | cheapest
     shortages: List[dict]
     decision: dict
     mode: str
@@ -68,6 +69,29 @@ def _duration_minutes(ro: dict) -> int:
     return total if total > 0 else 60
 
 
+def _bay_free_until(ro: dict, plan: dict, data: dict, now: datetime) -> datetime:
+    """#72: how long the stalled job's bay is free: until its own booking
+    would have ended, but never past the stalled job's return to that bay."""
+    own = [
+        b for b in data["bookings"]
+        if b.get("repairOrderId") == ro["id"] and b.get("serviceBayId") == ro.get("assignedBayId") and b.get("end")
+    ]
+    if own:
+        until = max(_as_utc(b["end"]) for b in own)
+    else:
+        until = now + timedelta(minutes=_duration_minutes(ro))
+    resched = plan.get("reschedule")
+    if resched and resched.get("serviceBayId") == ro.get("assignedBayId"):
+        until = min(until, datetime.fromisoformat(resched["returnSlotStart"]))
+    return max(until, now)
+
+
+def _as_utc(value) -> datetime:
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 def _needs_alternates(shortages: List[dict]) -> bool:
     for s in shortages:
         allocations = planner.greedy_allocation(planner.plannable(s["options"]), s["shortfall"])
@@ -94,12 +118,17 @@ def load_context(state: AgentState) -> dict:
     if not dealership:
         raise AgentInputError("Dealership not found")
 
+    # #57: the request may override the dealership's saved priority
+    priority = planner.normalize_priority(req.get("priority") or dealership.get("sourcingPriority"))
+
     return {
         "ro": ro,
         "dealership": dealership,
+        "priority": priority,
         "trace": [_step(
             "load_repair_order",
-            f"{ro['roNumber']} ({ro['status']}) needs {len(ro['requiredParts'])} part line(s); trigger: {req.get('trigger', 'manual')}",
+            f"{ro['roNumber']} ({ro['status']}) needs {len(ro['requiredParts'])} part line(s); "
+            f"trigger: {req.get('trigger', 'manual')}; manager priority: {planner.PRIORITY_LABELS[priority]}",
             started,
         )],
     }
@@ -157,7 +186,7 @@ def check_inventory(state: AgentState) -> dict:
         ))
 
         started = clock.perf_counter()
-        vendors = tools.check_vendors(part["partId"])
+        vendors = tools.check_vendors(part["partId"], dealership)
         trace.append(_step(
             "check_vendors",
             f"{part['name']}: {len(vendors)} vendor(s) with stock",
@@ -166,14 +195,15 @@ def check_inventory(state: AgentState) -> dict:
 
         if fill_rates is None:
             started = clock.perf_counter()
-            fill_rates = tools.get_fill_rates()
+            fill_rates, category_rates = _load_fill_rates(tools, ro["dealershipId"])
             low = [k for k, v in fill_rates.items() if v["orders"] >= planner.MIN_FILL_HISTORY and v["rate"] < planner.LOW_FILL_RATE]
             trace.append(_step(
                 "check_fill_history",
-                f"Delivery history for {len(fill_rates)} source(s); {len(low)} often deliver short",
+                f"Delivery history for {len(fill_rates)} source(s) across the group; {len(low)} often deliver short"
+                + (f"; category averages for {len(category_rates)} part type(s)" if category_rates else ""),
                 started,
             ))
-        options = planner.apply_fill_rates(sisters + vendors, fill_rates)
+        options = planner.apply_fill_rates(sisters + vendors, fill_rates, part.get("category"), category_rates)
 
         if history is None:
             started = clock.perf_counter()
@@ -185,17 +215,35 @@ def check_inventory(state: AgentState) -> dict:
                 started,
             ))
         options = planner.apply_history(options, history["sources"], history["rejectedHere"])
+        options = emissions.annotate(options)  # #59
 
         shortages.append({
             **part,
             "localAvailable": local["available"],
             "reservedForThisRO": local["reservedForThisRO"],
             "shortfall": shortfall,
-            "options": planner.rank_options(options, part["unitPrice"]),
+            "options": planner.rank_options(options, part["unitPrice"], _priority(state)),
             "alternates": [],
         })
 
     return {"shortages": shortages, "trace": trace}
+
+
+def _load_fill_rates(tools, dealership_id):
+    """#152: per-source records (group-wide, plus this store's) and per-category
+    averages. Older tool sets without these keep the #27 behaviour."""
+    try:
+        rates = tools.get_fill_rates(dealership_id)
+    except TypeError:
+        rates = tools.get_fill_rates()
+    getter = getattr(tools, "get_category_fill_rates", None)
+    category_rates = {}
+    if getter is not None:
+        try:
+            category_rates = getter() or {}
+        except Exception as error:
+            logger.warning("Category fill rates unavailable: %s", error)
+    return rates or {}, category_rates
 
 
 def _load_history(tools, ro: dict) -> dict:
@@ -234,6 +282,10 @@ def check_alternates(state: AgentState) -> dict:
     return {"shortages": updated, "trace": trace}
 
 
+def _priority(state: AgentState) -> str:
+    return planner.normalize_priority(state.get("priority"))
+
+
 def _labour_rate(state: AgentState) -> float:
     return float(state["dealership"].get("labourRatePerHour") or planner.DEFAULT_LABOUR_RATE)
 
@@ -247,7 +299,7 @@ def decide(state: AgentState) -> dict:
         started = clock.perf_counter()
         try:
             take_last_usage()  # clear anything left on this thread
-            decision = llm_decide(state["ro"], shortages, labour_rate)
+            decision = llm_decide(state["ro"], shortages, labour_rate, priority=_priority(state))
             usage = take_last_usage()
             ok, reason = planner.validate_decision(decision, shortages)
             if ok:
@@ -259,7 +311,7 @@ def decide(state: AgentState) -> dict:
                 }
             note = f"LLM answer rejected ({reason}); used rules instead"
             # The tokens were still spent, so they still count
-            decision = planner.rules_decision(shortages, labour_rate)
+            decision = planner.rules_decision(shortages, labour_rate, _priority(state))
             return {
                 "decision": decision,
                 "mode": "rules",
@@ -270,7 +322,7 @@ def decide(state: AgentState) -> dict:
         except Exception as error:  # network, key, quota, bad output...
             logger.warning("Agent LLM step failed: %s", error)
             note = "LLM unavailable; used rules instead"
-        decision = planner.rules_decision(shortages, labour_rate)
+        decision = planner.rules_decision(shortages, labour_rate, _priority(state))
         return {
             "decision": decision,
             "mode": "rules",
@@ -279,13 +331,14 @@ def decide(state: AgentState) -> dict:
         }
 
     started = clock.perf_counter()
-    decision = planner.rules_decision(shortages, labour_rate)
+    decision = planner.rules_decision(shortages, labour_rate, _priority(state))
     return {
         "decision": decision,
         "mode": "rules",
         "trace": [_step(
             "rules_decide",
-            f"Compared balanced, cheapest and fastest plans at ₹{labour_rate:,.0f}/h idle bay; chose {decision['strategy']}",
+            f"Compared balanced, cheapest and fastest plans at ₹{labour_rate:,.0f}/h idle bay; "
+            f"manager priority {planner.PRIORITY_LABELS[_priority(state)]}; chose {decision['strategy']}",
             started,
         )],
     }
@@ -294,6 +347,7 @@ def decide(state: AgentState) -> dict:
 def schedule(state: AgentState) -> dict:
     tools, ro, dealership = state["tools"], state["ro"], state["dealership"]
     plan = planner.assemble_plan(state["shortages"], state["decision"])
+    plan["priority"] = _priority(state)  # #57
     plan["costComparison"] = planner.cost_comparison(state["shortages"], plan, _labour_rate(state))  # #28
     plan["warnings"] = (
         planner.fill_warnings(plan, state["shortages"])  # #27
@@ -302,11 +356,19 @@ def schedule(state: AgentState) -> dict:
     trace = []
     now = state.get("now") or datetime.now(timezone.utc)
 
+    schedule_data = None
+
+    def load_schedule():
+        nonlocal schedule_data
+        if schedule_data is None:
+            schedule_data = tools.load_schedule_data(ro["dealershipId"], now)
+        return schedule_data
+
     # Only rebook once every unit has a source: a partial plan can't finish the job
     if plan["sources"] and plan["totals"]["shortfall"] == 0:
         started = clock.perf_counter()
         earliest = now + timedelta(hours=plan["totals"]["etaHours"] + planner.RECEIVING_BUFFER_HOURS)
-        data = tools.load_schedule_data(ro["dealershipId"], now)
+        data = load_schedule()
         slot = find_slot(
             data["technicians"], data["bays"], data["bookings"],
             dealership["timeZone"], dealership["weeklyOffs"],
@@ -332,22 +394,54 @@ def schedule(state: AgentState) -> dict:
             summary = "No free technician + bay in the next 7 days"
         trace.append(_step("find_return_slot", summary, started))
 
-    # The stalled job frees its bay: offer the next ready job that time
-    if plan["action"] != "use_alternate_part" and (ro.get("assignedBayId") or ro.get("scheduledStart")):
+    # The stalled job frees its bay: offer the next ready job that time.
+    # #71: the job waits unless alternates on the shelf cover every short part
+    # (a mixed plan still waits for its sourced parts).
+    covered_from_shelf = (
+        bool(planner.plan_alternates(plan)) and not plan["sources"] and plan["totals"]["shortfall"] == 0
+    )
+    if not covered_from_shelf and (ro.get("assignedBayId") or ro.get("scheduledStart")):
         started = clock.perf_counter()
-        best = planner.pick_pull_forward(tools.find_ready_repair_orders(ro["dealershipId"], ro["id"]))
+        ready = tools.find_ready_repair_orders(ro["dealershipId"], ro["id"])
+        best, skipped = None, []
+        if ready:
+            # #72: only a job that can really run in the freed bay now
+            data = load_schedule()
+            bay = next((b for b in data["bays"] if b["id"] == ro.get("assignedBayId")), None)
+            best, skipped = planner.pick_feasible_pull_forward(
+                ready,
+                now=now,
+                bay=bay,
+                technicians=data["technicians"],
+                bookings=[b for b in data["bookings"] if b.get("repairOrderId") != ro["id"]],
+                time_zone=dealership["timeZone"],
+                weekly_offs=dealership["weeklyOffs"],
+                window_end=_bay_free_until(ro, plan, data, now),
+            )
         if best:
+            slot = best["slot"]
             plan["pullForward"] = {
                 "repairOrderId": best["id"],
                 "roNumber": best["roNumber"],
                 "intoServiceBayId": ro.get("assignedBayId"),
-                "reason": f"{ro['roNumber']} is waiting for parts; {best['roNumber']} is ready and can use the bay now",
+                "technicianId": slot["technicianId"],
+                "technicianName": slot.get("technicianName"),
+                "start": slot["start"].isoformat(),
+                "end": slot["end"].isoformat(),
+                "reason": (
+                    f"{ro['roNumber']} is waiting for parts; {best['roNumber']} is ready and fits "
+                    f"the bay now ({planner.job_minutes(best)} min with {slot.get('technicianName') or 'a free technician'})"
+                ),
             }
-        trace.append(_step(
-            "find_ready_repair_order",
-            f"Pull forward {best['roNumber']}" if best else "No ready job to pull forward",
-            started,
-        ))
+        if best:
+            summary = f"Pull forward {best['roNumber']}"
+        elif skipped:
+            summary = "No ready job fits the freed bay"
+        else:
+            summary = "No ready job to pull forward"
+        if skipped:
+            summary += " (skipped " + "; ".join(f"{s['roNumber']}: {s['reason']}" for s in skipped[:3]) + ")"
+        trace.append(_step("find_ready_repair_order", summary, started))
 
     return {"plan": plan, "trace": trace}
 
@@ -416,7 +510,7 @@ def guardrail_check(state: AgentState) -> dict:
         reasons = "; ".join(v["message"] for v in guardrails.blocking(report, guardrails.PLAN_CHECKS))
         rules_state = {
             **state,
-            "decision": planner.rules_decision(shortages, labour_rate),
+            "decision": planner.rules_decision(shortages, labour_rate, _priority(state)),
             "mode": "rules",
         }
         scheduled = schedule(rules_state)
@@ -491,7 +585,7 @@ def finalize(state: AgentState) -> dict:
     ro = state["ro"]
     if not state.get("shortages"):
         plan = {
-            "action": "none", "sources": [], "alternatePart": None,
+            "action": "none", "sources": [], "alternateParts": [], "alternatePart": None,
             "reschedule": None, "pullForward": None,
             "costComparison": None, "warnings": [],
             "totals": {"cost": 0, "etaHours": 0, "fulfilledQuantity": 0, "shortfall": 0},
@@ -515,6 +609,8 @@ def finalize(state: AgentState) -> dict:
         "customerMessage": {"channel": "sms", "to": ro["customer"].get("phone"), "text": sms} if sms else None,
         "trace": trace,
         "confidence": confidence,
+        # #57: what the plan was optimised for
+        "priority": _priority(state),
         # #44: what the guardrails checked, caught and fixed
         "guardrails": state.get("guardrails") or {
             "passed": True, "checks": 0, "violations": [], "caught": [], "fixes": [],

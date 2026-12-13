@@ -7,6 +7,26 @@ const Technician = require("../models/Technician");
 const { normalizeSkills } = require("../utils/skills");
 const crypto = require("crypto");
 const { sendVerificationEmail } = require("../services/emailService");
+const RevokedToken = require("../models/RevokedToken");
+const {
+  signSession,
+  setSessionCookie,
+  clearSessionCookie,
+  tokenFromRequest,
+  wantsBearerToken,
+  signSocketTicket,
+  SOCKET_TICKET_SECONDS,
+} = require("../utils/authSession");
+
+// What the browser may know about the logged-in user (never the token)
+const publicUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  dealership: user.dealership,
+  technician: user.technician || null,
+});
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -264,30 +284,16 @@ const login = async (req, res) => {
       });
     }
 
-    const token = jwt.sign(
-      {
-        id: user._id,
-        role: user.role,
-        dealership: user.dealership,
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: process.env.JWT_EXPIRES_IN || "1d",
-      }
-    );
+    // #38: browsers get the token only as an httpOnly cookie; API clients
+    // that send "X-Auth-Mode: bearer" also get it in the body.
+    const token = signSession(user);
+    setSessionCookie(res, token);
 
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      token,
-      data: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        dealership: user.dealership,
-        technician: user.technician || null,
-      },
+      ...(wantsBearerToken(req) ? { token } : {}),
+      data: publicUser(user),
     });
   } catch (error) {
     return res.status(500).json({
@@ -296,6 +302,67 @@ const login = async (req, res) => {
     });
   }
 };
+
+// #38: WHO AM I (restores the session after a page reload)
+const me = async (req, res) =>
+  res.status(200).json({ success: true, data: publicUser(req.user) });
+
+// #38: LOG OUT THIS SESSION
+// Works even with an expired or broken token, so the cookie always clears.
+const logout = async (req, res) => {
+  try {
+    const { token } = tokenFromRequest(req);
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (decoded.jti && decoded.exp) {
+          await RevokedToken.updateOne(
+            { jti: decoded.jti },
+            {
+              $setOnInsert: {
+                jti: decoded.jti,
+                user: decoded.id || null,
+                expiresAt: new Date(decoded.exp * 1000),
+              },
+            },
+            { upsert: true }
+          );
+        }
+      } catch {
+        // invalid or expired token: nothing left to revoke
+      }
+    }
+    clearSessionCookie(res);
+    return res.status(200).json({ success: true, message: "Logged out" });
+  } catch (error) {
+    clearSessionCookie(res);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// #38: LOG OUT EVERYWHERE (every device, every older token)
+const logoutAll = async (req, res) => {
+  try {
+    await User.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 } });
+    clearSessionCookie(res);
+    return res.status(200).json({
+      success: true,
+      message: "Logged out on every device",
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// #38: SHORT-LIVED TICKET FOR THE LIVE-UPDATES SOCKET
+const socketTicket = async (req, res) =>
+  res.status(200).json({
+    success: true,
+    data: {
+      ticket: signSocketTicket(req.user),
+      expiresInSeconds: SOCKET_TICKET_SECONDS,
+    },
+  });
 
 // MANAGER: GET USERS FROM OWN DEALERSHIP
 const getUsers = async (req, res) => {
@@ -654,4 +721,8 @@ module.exports = {
   getPublicDealerships,
   verifyEmail,
   resendVerification,
+  me,
+  logout,
+  logoutAll,
+  socketTicket,
 };

@@ -74,6 +74,8 @@ const api = async (path, { token, ...options } = {}) => {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      // #38: API clients ask for the token in the body (browsers get a cookie)
+      "X-Auth-Mode": "bearer",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
@@ -138,7 +140,71 @@ const run = async () => {
   });
 
   expect(login.status === 200 && login.body.token, "manager can log in");
-  const token = login.body.token;
+
+  // Task #50: live updates run on MongoDB change streams (needs the replica set).
+  const health = await api("/health");
+  expect(
+    health.body.realtime?.mode === "change-streams",
+    `real-time updates use change streams (${JSON.stringify(health.body.realtime)})`
+  );
+  let token = login.body.token;
+
+  // ---------------------------------------------------------------------
+  // #38: httpOnly cookie sessions and token revocation
+  console.log("\n[1b] Browser login uses an httpOnly cookie and can be revoked...");
+  {
+    const FRONT = "http://localhost:5173"; // always in the CORS allow-list
+    const browserLogin = await fetch(`${API_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: FRONT },
+      body: JSON.stringify({ email, password }),
+    });
+    const loginBody = await browserLogin.json().catch(() => ({}));
+    const setCookie = browserLogin.headers.getSetCookie().join("; ");
+    expect(browserLogin.status === 200, "browser login succeeds");
+    expect(!loginBody.token, "browser login keeps the token out of the response body");
+    expect(/ar_session=/.test(setCookie), "login sets the ar_session cookie");
+    expect(/HttpOnly/i.test(setCookie), "the session cookie is httpOnly");
+    const cookie = setCookie.match(/ar_session=[^;]+/)[0];
+
+    const asBrowser = (path, options = {}) =>
+      fetch(`${API_URL}${path}`, {
+        ...options,
+        headers: { "Content-Type": "application/json", Cookie: cookie, ...(options.headers || {}) },
+      });
+
+    const meRes = await asBrowser("/auth/me", { headers: { Origin: FRONT } });
+    const meBody = await meRes.json().catch(() => ({}));
+    expect(meRes.status === 200 && meBody.data?.email === email, "the cookie alone restores the session");
+
+    const ticketRes = await asBrowser("/auth/socket-ticket", { headers: { Origin: FRONT } });
+    const ticket = (await ticketRes.json().catch(() => ({}))).data?.ticket;
+    expect(ticketRes.status === 200 && Boolean(ticket), "a socket ticket is issued");
+    const ticketAsLogin = await api("/auth/me", { token: ticket });
+    expect(ticketAsLogin.status === 401, "a socket ticket can't be used as a login token");
+
+    const forged = await asBrowser("/auth/logout-all", {
+      method: "POST",
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(forged.status === 403, "a cookie request from another site is blocked (CSRF)");
+
+    const out = await asBrowser("/auth/logout", { method: "POST", headers: { Origin: FRONT } });
+    expect(out.status === 200, "logout succeeds");
+    expect(/ar_session=;|Expires=Thu, 01 Jan 1970/i.test(out.headers.getSetCookie().join("; ")), "logout clears the cookie");
+    const afterLogout = await asBrowser("/auth/me", { headers: { Origin: FRONT } });
+    expect(afterLogout.status === 401, "the logged-out token is revoked even if replayed");
+    expect((await api("/auth/me", { token })).status === 200, "other sessions stay logged in");
+
+    // Log out everywhere: every older token ends, a fresh login works
+    const spare = (await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) })).body.token;
+    const everywhere = await api("/auth/logout-all", { method: "POST", token: spare });
+    expect(everywhere.status === 200, "log out everywhere succeeds");
+    expect((await api("/auth/me", { token })).status === 401, "log out everywhere ends older tokens");
+
+    token = (await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) })).body.token;
+    expect((await api("/auth/me", { token })).status === 200, "a fresh login works after log out everywhere");
+  }
 
   const newRepairOrder = (suffix, quantity) => ({
     roNumber: `RO-CI-${runId}-${suffix}`,
@@ -997,6 +1063,68 @@ const run = async () => {
   expect(
     (await api("/kpis/today", { token: techToken })).status === 403,
     "technicians cannot read the KPI tiles"
+  );
+
+  // Task #52: RO-B's timeline tells the whole story, with people.
+  const timeline = await api(`/repair-orders/${roB._id}/timeline`, { token });
+  const steps = (timeline.body.data?.events || []).map((e) => e.title);
+  const has = (prefix) => steps.some((title) => title.startsWith(prefix));
+  expect(
+    timeline.status === 200 &&
+      has("Stall detected") &&
+      has("Sourcing plan proposed") &&
+      has("Part ordered") &&
+      has("Part received") &&
+      has("Work completed"),
+    `RO timeline shows stall -> plan -> part received -> done (${steps.join(" | ")})`
+  );
+  expect(
+    (timeline.body.data?.events || []).some((e) => e.title.startsWith("Part received") && /Receiver/.test(e.actor || "")),
+    "the timeline names who received the part"
+  );
+  expect(
+    (await api(`/repair-orders/${roB._id}/timeline`, { token: techToken })).status === 200 &&
+      (await api(`/repair-orders/${roB._id}/timeline`, { token: receiverToken })).status === 403,
+    "the assigned technician can see the timeline; other roles cannot"
+  );
+
+  // Task #54: dealer-group view across every rooftop (Managers only).
+  const group = await api("/group/overview", { token });
+  const ourRow = (group.body.data?.stores || []).find((row) => row.dealershipId === String(dealership._id));
+  expect(
+    group.status === 200 &&
+      ourRow &&
+      ourRow.caughtThisWeek >= 1 &&
+      Array.isArray(group.body.data.bestSisterPerPart) &&
+      typeof group.body.data.transfers?.total === "number",
+    `dealer-group view lists this store's stalls (${JSON.stringify(ourRow)})`
+  );
+  expect(
+    (await api("/group/overview", { token: techToken })).status === 403,
+    "only managers can open the dealer-group view"
+  );
+
+  // Task #45: Tekion-style result KPIs for today and this week.
+  const summary = await api("/kpis/summary", { token });
+  const todayKpis = summary.body.data?.today || {};
+  const weekKpis = summary.body.data?.week || {};
+  expect(
+    summary.status === 200 &&
+      todayKpis.plansAccepted >= 1 &&
+      todayKpis.acceptanceRate > 0 &&
+      todayKpis.acceptanceRate <= 1 &&
+      todayKpis.rosHelped >= 1 &&
+      todayKpis.rupeesPerRo > 0,
+    `acceptance rate and ₹ per RO are measured (${JSON.stringify(todayKpis)})`
+  );
+  expect(
+    todayKpis.stallsResolvedInPeriod >= 1 && todayKpis.avgResolutionMinutes >= 0,
+    "average stall-to-resolution time is measured"
+  );
+  expect(
+    weekKpis.plansDecided >= todayKpis.plansDecided &&
+      weekKpis.idleHoursRecovered >= todayKpis.idleHoursRecovered,
+    "this week includes everything from today"
   );
 
   // ---------------------------------------------------------------------

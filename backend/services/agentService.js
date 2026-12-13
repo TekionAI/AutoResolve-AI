@@ -8,6 +8,8 @@
 const crypto = require("crypto");
 const axios = require("axios");
 const Recommendation = require("../models/Recommendation");
+const { failIfOutage } = require("./aiOutage");
+const { planCo2Kg } = require("../utils/emissions");
 
 const AGENT_TRIGGERS = ["ro_created_short", "part_added_mid_job", "eta_slip", "transfer_declined", "manual"];
 
@@ -27,6 +29,7 @@ const serviceHeaders = () =>
 
 // #46: what the agent has learned from deliveries and manager decisions
 const getAgentLearning = async (dealershipId) => {
+  failIfOutage(); // #58
   const response = await axios.post(
     `${aiServiceUrl()}/api/v1/agent/learning`,
     { dealershipId: String(dealershipId) },
@@ -36,6 +39,7 @@ const getAgentLearning = async (dealershipId) => {
 };
 
 const callAgent = async (body) => {
+  failIfOutage(); // #58: a simulated outage fails like a refused connection
   const response = await axios.post(
     `${aiServiceUrl()}/api/v1/agent/resolve`,
     body,
@@ -76,6 +80,7 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     estimatedDeliveryHours: s.etaHours,
     estimatedCost: s.estimatedCost,
     score: s.score || 0,
+    co2Kg: s.co2Kg ?? null, // #59
   }));
 
   const best = proposedSources[0];
@@ -111,17 +116,28 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     score: o.score || 0,
     canFulfilEntireQuantity: o.availableQuantity >= shortage.shortageQuantity,
     fillRate: o.fillRate ?? null,
+    fillRateBasis: o.fillRateBasis ?? null, // #151
+    fillRateSource: o.fillRateSource ?? null, // #152
+    fillOrders: o.fillOrders ?? 0,
     listedQuantity: o.listedQuantity ?? o.availableQuantity,
     // #46
     quotedDeliveryHours: o.quotedEtaHours ?? o.etaHours,
     learned: Array.isArray(o.learned) ? o.learned.slice(0, 5) : [],
     rejectedHere: Boolean(o.rejectedHere),
+    // #59
+    distanceKm: o.distanceKm ?? null,
+    co2Kg: o.co2Kg ?? null,
   }));
 
+  // #71: a plan can switch several parts to alternates; each part's
+  // recommendation takes its own. alternatePart alone = older ai-service.
+  const planAlternates = Array.isArray(plan.alternateParts) && plan.alternateParts.length
+    ? plan.alternateParts
+    : plan.alternatePart
+      ? [plan.alternatePart]
+      : [];
   const alt =
-    plan.alternatePart && String(plan.alternatePart.forPartId) === partId
-      ? plan.alternatePart
-      : null;
+    planAlternates.find((a) => a && String(a.forPartId) === partId) || null;
 
   const allocatedQuantity = proposedSources.reduce((t, s) => t + s.quantity, 0);
   const totalCost = proposedSources.reduce((t, s) => t + (s.estimatedCost || 0), 0);
@@ -174,6 +190,12 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     estimatedCostSaved: Math.max(0, listPrice * allocatedQuantity - totalCost),
     status: "Pending",
     generatedBy: "agent",
+    // #57 / #59
+    sourcingPriority: agentResult.priority || null,
+    fallbackReason: null, // #58: the agent planned this one
+    co2Kg: proposedSources.length
+      ? planCo2Kg(partSources.map((src) => ({ ...src, co2Kg: src.co2Kg ?? null })))
+      : null,
     agent: {
       mode: agentResult.mode || null,
       trigger: agentResult.trigger || null,
@@ -224,7 +246,10 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
 
 // repairOrder must have requiredParts.part populated.
 // shortageFor(item) -> the shared shortage calculation from recommendationService.
-const generateAgentRecommendations = async (repairOrder, { trigger, shortageFor }) => {
+const generateAgentRecommendations = async (
+  repairOrder,
+  { trigger, shortageFor, replanContext = null }
+) => {
   const shortages = [];
   for (const item of repairOrder.requiredParts) {
     const shortage = await shortageFor(item);
@@ -260,6 +285,7 @@ const generateAgentRecommendations = async (repairOrder, { trigger, shortageFor 
   const saved = [];
   for (const shortage of shortages) {
     const data = buildRecommendationData({ agentResult, shortage, now });
+    data.replanContext = replanContext; // #63: null clears an old one
 
     const recommendation = await Recommendation.findOneAndUpdate(
       {

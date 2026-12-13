@@ -26,6 +26,7 @@ import Users from './pages/Users';
 import Receiving from './pages/Receiving';
 import ArcEventLog from './pages/ArcEventLog';
 import OpsPanel from './pages/OpsPanel';
+import GroupDashboard from './pages/GroupDashboard';
 
 function RoleRoute({ allowedRoles, children }) {
   const { user, loading } = useAuth();
@@ -98,6 +99,13 @@ export default function App() {
         <Route path="vendors" element={
           <RoleRoute allowedRoles={['Manager', 'Service Advisor']}>
             <Vendors />
+          </RoleRoute>
+        } />
+
+        {/* #54: dealer-group view across every rooftop */}
+        <Route path="group" element={
+          <RoleRoute allowedRoles={['Manager']}>
+            <GroupDashboard />
           </RoleRoute>
         } />
 

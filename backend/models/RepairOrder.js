@@ -43,6 +43,16 @@ const repairOrderSchema = new mongoose.Schema(
         type: Number,
         default: 0,
       },
+      // #37: when the warranty started (date of sale to the first owner),
+      // and whether the customer bought the extended warranty
+      saleDate: {
+        type: Date,
+        default: null,
+      },
+      extendedWarranty: {
+        type: Boolean,
+        default: false,
+      },
     },
 
     operations: [

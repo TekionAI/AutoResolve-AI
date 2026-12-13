@@ -27,6 +27,7 @@ CHECKS = [
     "within_shortfall",
     "price_matches_tools",
     "respects_manager_rejection",
+    "follows_manager_priority",
     "totals_add_up",
     "alternate_known",
     "alternate_in_stock",
@@ -101,10 +102,13 @@ def check_sources(plan: dict, shortages: List[dict]) -> List[dict]:
             ))
         ordered_per_part[part["partId"]] = ordered_per_part.get(part["partId"], 0) + qty
 
-    alternate = plan.get("alternatePart")
-    for part_id, ordered in ordered_per_part.items():
+    # #71: every alternate counts toward its own part
+    alt_qty: Dict[str, int] = {}
+    for alt in planner.plan_alternates(plan):
+        alt_qty[alt.get("forPartId")] = alt_qty.get(alt.get("forPartId"), 0) + int(alt.get("quantity") or 0)
+    for part_id in set(ordered_per_part) | {p for p in alt_qty if p in by_part}:
         part = by_part[part_id]
-        covered = ordered + (alternate["quantity"] if alternate and alternate.get("forPartId") == part_id else 0)
+        covered = ordered_per_part.get(part_id, 0) + alt_qty.get(part_id, 0)
         if covered > part["shortfall"]:
             violations.append(_violation(
                 "within_shortfall",
@@ -113,10 +117,48 @@ def check_sources(plan: dict, shortages: List[dict]) -> List[dict]:
     return violations
 
 
-def check_alternate(plan: dict, shortages: List[dict]) -> List[dict]:
-    alt = plan.get("alternatePart")
-    if not alt:
+def check_priority(plan: dict, shortages: List[dict]) -> List[dict]:
+    """#57: a Fastest plan must be as fast, and a Cheapest plan as cheap, as
+    the best way the tools found to source the same parts in full."""
+    priority = planner.normalize_priority(plan.get("priority"))
+    sources = plan.get("sources") or []
+    if priority == "balanced" or not sources or (plan.get("totals") or {}).get("shortfall", 0) > 0:
         return []
+    sourced_ids = {src.get("partId") for src in sources}
+    sourced = [s for s in shortages if s["partId"] in sourced_ids]
+    best = planner.plan_variant(sourced, priority)
+    if best["shortfall"] > 0:
+        return []
+    eta = max(float(src.get("etaHours", 0)) for src in sources)
+    cost = sum(float(src.get("estimatedCost", 0)) for src in sources)
+    if priority == "fastest" and eta > best["etaHours"] + 0.05:
+        return [_violation(
+            "follows_manager_priority",
+            f"Manager asked for Fastest, but parts arrive in {eta:g}h when {best['etaHours']:g}h is possible.",
+        )]
+    if priority == "cheapest" and cost > best["cost"] + 1:
+        return [_violation(
+            "follows_manager_priority",
+            f"Manager asked for Cheapest, but the parts cost ₹{cost:,.0f} when ₹{best['cost']:,.0f} is possible.",
+        )]
+    return []
+
+
+def check_alternate(plan: dict, shortages: List[dict]) -> List[dict]:
+    """#71: checks every alternate in the plan, not just the first."""
+    violations = []
+    seen_parts = set()
+    for alt in planner.plan_alternates(plan):
+        if alt.get("forPartId") in seen_parts:
+            violations.append(_violation(
+                "within_shortfall", f"Two alternates are used for the same short part ({alt.get('forPartId')})."
+            ))
+        seen_parts.add(alt.get("forPartId"))
+        violations.extend(_check_one_alternate(alt, shortages))
+    return violations
+
+
+def _check_one_alternate(alt: dict, shortages: List[dict]) -> List[dict]:
     part = next((s for s in shortages if s["partId"] == alt.get("forPartId")), None)
     known = next((a for a in (part or {}).get("alternates", []) if a["partId"] == alt.get("partId")), None)
     if not part or not known:
@@ -172,10 +214,12 @@ def check_schedule(plan: dict, ro: dict, now: datetime) -> List[dict]:
         end = _parse_time(resched.get("returnSlotEnd"))
         if not start or start <= now:
             violations.append(_violation("slot_in_future", f"Return slot {resched.get('returnSlotStart')} is not in the future."))
-        elif start < now + timedelta(hours=float(totals.get("etaHours", 0))):
+        elif start < now + timedelta(hours=float(totals.get("etaHours", 0)) + planner.RECEIVING_BUFFER_HOURS):
+            # #71: the parts must arrive and be received (1 h) before the slot
             violations.append(_violation(
                 "slot_after_parts",
-                f"Return slot starts before the parts can arrive (about {totals.get('etaHours')}h from now).",
+                f"Return slot starts before the parts can arrive and be received "
+                f"(about {totals.get('etaHours')}h + {planner.RECEIVING_BUFFER_HOURS:g}h from now).",
             ))
         if start and end and end <= start:
             violations.append(_violation("slot_in_future", "Return slot ends before it starts."))
@@ -262,6 +306,7 @@ def check_plan(
     means no "block" violation."""
     violations = (
         check_sources(plan, shortages)
+        + check_priority(plan, shortages)
         + check_alternate(plan, shortages)
         + check_totals(plan)
         + check_schedule(plan, ro, now)
@@ -283,7 +328,7 @@ def check_plan(
 #   EXPLANATION_CHECKS  use the template explanation
 PLAN_CHECKS = {
     "known_source", "positive_quantity", "within_source_stock", "within_shortfall",
-    "price_matches_tools", "respects_manager_rejection", "totals_add_up",
+    "price_matches_tools", "respects_manager_rejection", "follows_manager_priority", "totals_add_up",
     "alternate_known", "alternate_in_stock", "alternate_warranty_safe",
 }
 SLOT_CHECKS = {"rebook_only_when_covered", "slot_in_future", "slot_after_parts"}

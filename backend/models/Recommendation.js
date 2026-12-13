@@ -111,6 +111,7 @@ const recommendationSchema = new mongoose.Schema(
           type: Number,
           default: 0,
         },
+        co2Kg: { type: Number, default: null }, // #59
       },
     ],
     sourcingOptions: [
@@ -171,6 +172,25 @@ const recommendationSchema = new mongoose.Schema(
           type: Number,
           default: null,
         },
+        // #151/#152: where fillRate came from: "history" (this store's own
+        // orders), "blended" (a few orders here + a prior), "group" (same
+        // source at other stores), "category" (part category average),
+        // "prior" (average of all sources) or null (no delivery data anywhere)
+        fillRateBasis: {
+          type: String,
+          enum: ["history", "blended", "group", "category", "prior", null],
+          default: null,
+        },
+        // #152: the same, in words for the advisor
+        fillRateSource: {
+          type: String,
+          default: null,
+        },
+        // #151: finished orders behind this source's own record
+        fillOrders: {
+          type: Number,
+          default: 0,
+        },
         // #27: what the source lists, before allowing for its fill rate
         listedQuantity: {
           type: Number,
@@ -187,8 +207,17 @@ const recommendationSchema = new mongoose.Schema(
           type: Boolean,
           default: false,
         },
+        // #59: one-way road distance and the CO2 of one van round trip
+        distanceKm: { type: Number, default: null },
+        co2Kg: { type: Number, default: null },
       },
     ],
+    // #57: what the plan was optimised for (balanced | fastest | cheapest)
+    sourcingPriority: { type: String, default: null },
+    // #59: CO2 of the chosen sources for this part (one trip per source)
+    co2Kg: { type: Number, default: null },
+    // #58: why the agent was not used, when the formula planned this
+    fallbackReason: { type: String, default: null },
     proposedSchedule: {
       repairOrderToMoveForward: {
         type: mongoose.Schema.Types.ObjectId,
@@ -242,6 +271,25 @@ const recommendationSchema = new mongoose.Schema(
       type: String,
       enum: ["formula", "agent"],
       default: "formula",
+    },
+    // #63: this plan was made again because a supplier delayed a delivery.
+    // Shown as "Re-planned after a vendor delay" in the Decision Centre.
+    replanContext: {
+      type: new mongoose.Schema(
+        {
+          trigger: { type: String, default: "eta_slip" },
+          incomingStock: { type: mongoose.Schema.Types.ObjectId, ref: "IncomingStock", default: null },
+          sourceName: { type: String, default: null },
+          partName: { type: String, default: null },
+          quantity: { type: Number, default: null },
+          previousEta: { type: Date, default: null },
+          newEta: { type: Date, default: null },
+          reason: { type: String, default: "" },
+          at: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
     },
     // #24: the agent's reasoning, shown in the Decision Centre
     agent: {

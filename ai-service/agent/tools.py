@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 from .db import to_object_id
+from .emissions import road_km
 from .history import effects as history_effects
 from .history import summarize as summarize_history
 
@@ -79,6 +80,7 @@ class AgentTools:
                 "partId": _sid(item["part"]),
                 "partNumber": part.get("partNumber"),
                 "name": part.get("name", "Unknown part"),
+                "category": part.get("category"),  # #152
                 "unitPrice": float(part.get("unitPrice", 0) or 0),
                 "requiredQuantity": int(item.get("requiredQuantity", 0)),
             })
@@ -117,8 +119,12 @@ class AgentTools:
             "name": d.get("name"),
             "location": d.get("location") or {},
             "timeZone": d.get("timeZone") or "Asia/Kolkata",
-            "weeklyOffs": d.get("weeklyOffs") or [7],
+            # An empty list means open every day; only a missing field
+            # (older dealerships) falls back to Sunday off.
+            "weeklyOffs": d.get("weeklyOffs") if isinstance(d.get("weeklyOffs"), list) else [7],
             "labourRatePerHour": d.get("labourRatePerHour", 1500),
+            # #57: what the manager wants plans optimised for
+            "sourcingPriority": (d.get("sourcingPriority") or "Balanced").lower(),
         }
 
     # ----------------------------------------------------------------- stock
@@ -161,10 +167,12 @@ class AgentTools:
                 "unitPrice": unit_price,
                 "etaHours": sister_eta_hours(dealership, sister),
                 "reliabilityScore": SISTER_RELIABILITY,
+                # #59: one-way road distance, for the CO2 estimate
+                "distanceKm": road_km(dealership.get("location"), loc)[0],
             })
         return options
 
-    def check_vendors(self, part_id: str) -> List[dict]:
+    def check_vendors(self, part_id: str, dealership: Optional[dict] = None) -> List[dict]:
         rows = self.db.vendorinventories.find({
             "part": to_object_id(part_id),
             "isAvailable": True,
@@ -185,6 +193,8 @@ class AgentTools:
                 "unitPrice": float(row.get("unitPrice", 0) or 0),
                 "etaHours": float(row.get("estimatedDeliveryHours", vendor.get("averageDeliveryTime", 24)) or 0),
                 "reliabilityScore": float(vendor.get("reliabilityScore", 80) or 80),
+                # #59: vendors have an address but rarely coordinates
+                "distanceKm": road_km((dealership or {}).get("location"), addr)[0] if dealership else None,
             })
         return options
 
@@ -219,10 +229,14 @@ class AgentTools:
         return alternates
 
     # ---------------------------------------------------------- fill history
-    def get_fill_rates(self) -> Dict[str, dict]:
+    def get_fill_rates(self, dealership_id: Optional[str] = None) -> Dict[str, dict]:
         """#27: share of ordered units each source actually delivered in good
         condition, from finished IncomingStock orders. Keyed like options:
-        "Vendor:<id>" / "Sister Dealership:<id>"."""
+        "Vendor:<id>" / "Sister Dealership:<id>".
+
+        #152: rate/orders are the source's record across the whole dealer
+        group (every store that ordered from it). With a dealership_id, each
+        entry also has "store": the same source's record at that store only."""
         pipeline = [
             {"$match": {"status": {"$in": ["Received", "Partially Received"]}}},
             {"$group": {
@@ -230,6 +244,7 @@ class AgentTools:
                     "type": "$sourceType",
                     "dealership": "$sourceDealership",
                     "vendor": "$vendor",
+                    "receiver": "$dealership",
                 },
                 "ordered": {"$sum": "$orderedQuantity"},
                 "received": {"$sum": "$receivedQuantity"},
@@ -237,17 +252,61 @@ class AgentTools:
                 "orders": {"$sum": 1},
             }},
         ]
-        rates = {}
+        own = _sid(to_object_id(dealership_id)) if dealership_id else None
+        totals: Dict[str, dict] = {}
         for row in self.db.incomingstocks.aggregate(pipeline):
             key_id = row["_id"].get("vendor") if row["_id"].get("type") == "Vendor" else row["_id"].get("dealership")
             if not key_id or not row["ordered"]:
                 continue
+            key = f"{row['_id']['type']}:{key_id}"
             good = max(0, row["received"] - row["damaged"])
-            rates[f"{row['_id']['type']}:{key_id}"] = {
-                "rate": round(min(1.0, good / row["ordered"]), 2),
-                "orders": int(row["orders"]),
-            }
+            entry = totals.setdefault(key, {"ordered": 0, "good": 0, "orders": 0, "store": None})
+            entry["ordered"] += row["ordered"]
+            entry["good"] += good
+            entry["orders"] += int(row["orders"])
+            if own and _sid(row["_id"].get("receiver")) == own:
+                entry["store"] = {
+                    "rate": round(min(1.0, good / row["ordered"]), 2),
+                    "orders": int(row["orders"]),
+                }
+        rates = {}
+        for key, e in totals.items():
+            rates[key] = {"rate": round(min(1.0, e["good"] / e["ordered"]), 2), "orders": e["orders"]}
+            if own:
+                rates[key]["store"] = e["store"] or {"rate": None, "orders": 0}
         return rates
+
+    def get_category_fill_rates(self) -> Dict[str, dict]:
+        """#152: fill rate per part category across all sources, the fallback
+        for a source with no record anywhere in the group."""
+        pipeline = [
+            {"$match": {"status": {"$in": ["Received", "Partially Received"]}}},
+            {"$group": {
+                "_id": "$part",
+                "ordered": {"$sum": "$orderedQuantity"},
+                "received": {"$sum": "$receivedQuantity"},
+                "damaged": {"$sum": "$damagedQuantity"},
+                "orders": {"$sum": 1},
+            }},
+        ]
+        rows = list(self.db.incomingstocks.aggregate(pipeline))
+        categories = {
+            p["_id"]: p.get("category")
+            for p in self.db.parts.find({"_id": {"$in": [r["_id"] for r in rows]}}, {"category": 1})
+        }
+        totals: Dict[str, dict] = {}
+        for r in rows:
+            category = categories.get(r["_id"])
+            if not category or not r["ordered"]:
+                continue
+            e = totals.setdefault(category, {"ordered": 0, "good": 0, "orders": 0})
+            e["ordered"] += r["ordered"]
+            e["good"] += max(0, r["received"] - r["damaged"])
+            e["orders"] += int(r["orders"])
+        return {
+            c: {"rate": round(min(1.0, e["good"] / e["ordered"]), 2), "orders": e["orders"]}
+            for c, e in totals.items()
+        }
 
     # ------------------------------------------------- #46 learning history
     def get_source_history(self, dealership_id: str, repair_order_id: Optional[str] = None,
@@ -350,6 +409,86 @@ class AgentTools:
         ]
         return {"technicians": technicians, "bays": bays, "bookings": bookings}
 
+    def load_day_plan_data(self, dealership_id: str, day, now_utc: datetime) -> Optional[dict]:
+        """#36: everything the day planner needs for one store and one day.
+
+        movable: ready orders booked that day but not started, plus ready
+                 orders with no booking at all.
+        fixed:   every other active booking that overlaps the day (jobs in
+                 progress, return slots of orders waiting for parts, ...).
+        """
+        dealership = self.load_dealership(dealership_id)
+        if not dealership:
+            return None
+
+        from zoneinfo import ZoneInfo  # stdlib; local import keeps the top tidy
+        tz = ZoneInfo(dealership["timeZone"])
+        day_start = datetime.combine(day, datetime.min.time(), tz).astimezone(timezone.utc)
+        day_end = day_start + timedelta(days=1)
+
+        did = to_object_id(dealership_id)
+        data = self.load_schedule_data(dealership_id, day_start)
+
+        schedules = list(self.db.schedules.find({
+            "dealership": did,
+            "status": {"$in": ACTIVE_BOOKING_STATUSES},
+            "scheduledStart": {"$lt": day_end},
+            "scheduledEnd": {"$gt": day_start},
+        }))
+        # Ready orders anywhere in the store, plus the orders behind today's bookings
+        ready = {r["_id"]: r for r in self.db.repairorders.find({
+            "dealership": did,
+            "status": "Ready for Service",
+            "isBlocked": {"$ne": True},
+        })}
+        booked_any_day = {
+            s.get("repairOrder") for s in self.db.schedules.find(
+                {"dealership": did, "status": {"$in": ACTIVE_BOOKING_STATUSES}},
+                {"repairOrder": 1},
+            )
+        }
+
+        def as_job(ro, current=None):
+            minutes = sum(int(op.get("estimatedDuration") or 0) for op in ro.get("operations", []))
+            return {
+                "repairOrderId": _sid(ro["_id"]),
+                "roNumber": ro.get("roNumber"),
+                "priority": ro.get("priority", "Medium"),
+                "durationMinutes": minutes if minutes > 0 else 60,
+                "requiredServices": [op["name"] for op in ro.get("operations", []) if op.get("name")],
+                "current": current,
+            }
+
+        def utc(value):
+            return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
+
+        jobs, fixed = [], []
+        for s in schedules:
+            booking = {
+                "repairOrderId": _sid(s.get("repairOrder")),
+                "technicianId": _sid(s.get("technician")),
+                "serviceBayId": _sid(s.get("serviceBay")),
+                "start": utc(s.get("scheduledStart")),
+                "end": utc(s.get("scheduledEnd")),
+            }
+            ro = ready.get(s.get("repairOrder"))
+            if s.get("status") == "Scheduled" and ro and booking["start"] >= day_start:
+                jobs.append(as_job(ro, current={k: booking[k] for k in ("technicianId", "serviceBayId", "start", "end")}))
+            else:
+                fixed.append(booking)
+
+        for oid, ro in ready.items():
+            if oid not in booked_any_day:
+                jobs.append(as_job(ro))
+
+        return {
+            "dealership": dealership,
+            "technicians": data["technicians"],
+            "bays": data["bays"],
+            "jobs": jobs,
+            "fixed": fixed,
+        }
+
     def find_ready_repair_orders(self, dealership_id: str, exclude_id: str) -> List[dict]:
         rows = self.db.repairorders.find({
             "dealership": to_object_id(dealership_id),
@@ -364,6 +503,12 @@ class AgentTools:
                 "priority": r.get("priority", "Medium"),
                 "createdAt": r.get("createdAt"),
                 "customerName": (r.get("customer") or {}).get("name"),
+                # #72: what the feasibility check needs
+                "operations": [
+                    {"name": op.get("name"), "estimatedDuration": op.get("estimatedDuration", 0)}
+                    for op in r.get("operations", [])
+                ],
+                "assignedTechnicianId": _sid(r.get("assignedTechnician")),
             }
             for r in rows
         ]

@@ -1,10 +1,18 @@
-// Task #30: live KPIs for "today", measured from what actually happened.
-//   stallsCaught       stall events the watcher opened today
-//   idleHoursRecovered workshop time put to use today: the minutes of every
-//                      schedule plan applied today (a ready job pulled into
-//                      capacity that would otherwise wait on parts)
-//   rupeesRecovered    recovered hours x the dealership's labour rate, plus
-//                      what sourcing plans applied today saved vs list price
+// Task #30 / #45: result KPIs measured from what actually happened, for
+// "today" and "this week" (Monday 00:00 onwards) in the dealership's time zone.
+//
+//   stallsCaught          stall events the watcher opened in the period
+//   idleHoursRecovered    minutes of schedule plans applied in the period (a
+//                         ready job pulled into capacity that would otherwise
+//                         wait on parts)
+//   rupeesRecovered       recovered hours x labour rate + what sourcing plans
+//                         applied in the period saved vs list price
+// #45, in the language Tekion sells its agents with:
+//   acceptanceRate        plans approved or applied / plans decided
+//                         (approved + applied + rejected) in the period
+//   rupeesPerRo           rupeesRecovered / repair orders with an applied plan
+//   avgResolutionMinutes  average detected -> resolved time of stalls
+//                         resolved in the period
 const mongoose = require("mongoose");
 const { DateTime } = require("luxon");
 const StallEvent = require("../models/StallEvent");
@@ -17,15 +25,33 @@ const DEFAULT_LABOUR_RATE = 1500; // ₹ per hour
 const startOfToday = (timeZone = "Asia/Kolkata", now = new Date()) =>
   DateTime.fromJSDate(now, { zone: timeZone }).startOf("day").toJSDate();
 
+// Monday 00:00 of the current week in the dealership's time zone.
+const startOfWeek = (timeZone = "Asia/Kolkata", now = new Date()) =>
+  DateTime.fromJSDate(now, { zone: timeZone }).startOf("week").toJSDate();
+
 // When a plan was applied; older records without appliedAt fall back to
 // their last update, which is when they were marked Applied.
 const appliedTime = (rec) => new Date(rec.appliedAt || rec.updatedAt);
 
-// Pure (unit tested): turns today's records into the tile values.
-const computeKpis = ({ stallEvents = [], appliedPlans = [], labourRatePerHour = DEFAULT_LABOUR_RATE, since }) => {
-  const todays = appliedPlans.filter((rec) => !since || appliedTime(rec) >= since);
-  const schedulePlans = todays.filter((rec) => rec.recommendationType === "Schedule Optimization");
-  const sourcingPlans = todays.filter((rec) => rec.recommendationType !== "Schedule Optimization");
+// When a plan was decided (approved, rejected or applied).
+const decidedTime = (rec) => new Date(rec.reviewedAt || rec.appliedAt || rec.updatedAt);
+
+const DECIDED = ["Approved", "Applied", "Rejected"];
+
+// Pure (unit tested): turns the period's records into the tile values.
+const computeKpis = ({
+  stallEvents = [],
+  appliedPlans = [],
+  decidedPlans = [],
+  resolvedStalls = [],
+  labourRatePerHour = DEFAULT_LABOUR_RATE,
+  since,
+}) => {
+  const inPeriod = (date) => !since || date >= since;
+
+  const applied = appliedPlans.filter((rec) => inPeriod(appliedTime(rec)));
+  const schedulePlans = applied.filter((rec) => rec.recommendationType === "Schedule Optimization");
+  const sourcingPlans = applied.filter((rec) => rec.recommendationType !== "Schedule Optimization");
 
   const recoveredMinutes = schedulePlans.reduce(
     (total, rec) => total + Math.max(0, Number(rec.estimatedTimeSavedMinutes) || 0),
@@ -36,6 +62,29 @@ const computeKpis = ({ stallEvents = [], appliedPlans = [], labourRatePerHour = 
   const sourcingSavings = Math.round(
     sourcingPlans.reduce((total, rec) => total + Math.max(0, Number(rec.estimatedCostSaved) || 0), 0)
   );
+  const rupeesRecovered = labourValue + sourcingSavings;
+
+  // #45: acceptance rate
+  const decided = decidedPlans.filter(
+    (rec) => DECIDED.includes(rec.status) && inPeriod(decidedTime(rec))
+  );
+  const plansAccepted = decided.filter((rec) => rec.status !== "Rejected").length;
+  const acceptanceRate = decided.length
+    ? Math.round((plansAccepted / decided.length) * 1000) / 1000
+    : null;
+
+  // #45: ₹ per repair order helped
+  const rosHelped = new Set(applied.map((rec) => String(rec.repairOrder)).filter((id) => id && id !== "undefined")).size;
+  const rupeesPerRo = rosHelped ? Math.round(rupeesRecovered / rosHelped) : null;
+
+  // #45: stall detected -> resolved
+  const durations = resolvedStalls
+    .filter((event) => event.resolvedAt && event.detectedAt && inPeriod(new Date(event.resolvedAt)))
+    .map((event) => (new Date(event.resolvedAt) - new Date(event.detectedAt)) / 60000)
+    .filter((minutes) => minutes >= 0);
+  const avgResolutionMinutes = durations.length
+    ? Math.round(durations.reduce((t, m) => t + m, 0) / durations.length)
+    : null;
 
   return {
     stallsCaught: stallEvents.length,
@@ -43,66 +92,112 @@ const computeKpis = ({ stallEvents = [], appliedPlans = [], labourRatePerHour = 
     stallsOpen: stallEvents.filter((event) => event.status === "Open").length,
     idleHoursRecovered,
     jobsPulledForward: schedulePlans.length,
-    rupeesRecovered: labourValue + sourcingSavings,
+    rupeesRecovered,
     labourValue,
     sourcingSavings,
     sourcingPlansApplied: sourcingPlans.length,
     labourRatePerHour,
+    plansDecided: decided.length,
+    plansAccepted,
+    acceptanceRate,
+    rosHelped,
+    rupeesPerRo,
+    stallsResolvedInPeriod: durations.length,
+    avgResolutionMinutes,
   };
 };
 
-const getTodayKpis = async (dealershipIdInput, now = new Date()) => {
-  // Aggregations don't convert ids automatically.
-  const dealershipId = new mongoose.Types.ObjectId(String(dealershipIdInput));
-  const dealership = await Dealership.findById(dealershipId)
-    .select("timeZone labourRatePerHour")
-    .lean();
+// Recommendations carry no dealership; scope them through their order.
+const plansForDealership = (dealershipId, match) =>
+  Recommendation.aggregate([
+    { $match: match },
+    {
+      $lookup: {
+        from: "repairorders",
+        localField: "repairOrder",
+        foreignField: "_id",
+        as: "order",
+        pipeline: [{ $project: { dealership: 1 } }],
+      },
+    },
+    { $match: { "order.dealership": dealershipId } },
+    {
+      $project: {
+        repairOrder: 1,
+        recommendationType: 1,
+        status: 1,
+        estimatedTimeSavedMinutes: 1,
+        estimatedCostSaved: 1,
+        appliedAt: 1,
+        reviewedAt: 1,
+        updatedAt: 1,
+      },
+    },
+  ]);
 
-  const since = startOfToday(dealership?.timeZone || "Asia/Kolkata", now);
-
-  const [stallEvents, appliedPlans] = await Promise.all([
-    StallEvent.find({ dealership: dealershipId, detectedAt: { $gte: since } })
-      .select("status")
+const getKpis = async (dealershipId, dealership, since) => {
+  const [stallEvents, resolvedStalls, appliedPlans, decidedPlans] = await Promise.all([
+    StallEvent.find({ dealership: dealershipId, detectedAt: { $gte: since } }).select("status").lean(),
+    StallEvent.find({ dealership: dealershipId, status: "Resolved", resolvedAt: { $gte: since } })
+      .select("detectedAt resolvedAt")
       .lean(),
-    // Recommendations carry no dealership; scope them through their order.
-    Recommendation.aggregate([
-      {
-        $match: {
-          status: "Applied",
-          $or: [{ appliedAt: { $gte: since } }, { appliedAt: null, updatedAt: { $gte: since } }],
-        },
-      },
-      {
-        $lookup: {
-          from: "repairorders",
-          localField: "repairOrder",
-          foreignField: "_id",
-          as: "order",
-          pipeline: [{ $project: { dealership: 1 } }],
-        },
-      },
-      { $match: { "order.dealership": dealershipId } },
-      {
-        $project: {
-          recommendationType: 1,
-          estimatedTimeSavedMinutes: 1,
-          estimatedCostSaved: 1,
-          appliedAt: 1,
-          updatedAt: 1,
-        },
-      },
-    ]),
+    plansForDealership(dealershipId, {
+      status: "Applied",
+      $or: [{ appliedAt: { $gte: since } }, { appliedAt: null, updatedAt: { $gte: since } }],
+    }),
+    plansForDealership(dealershipId, {
+      status: { $in: DECIDED },
+      $or: [
+        { reviewedAt: { $gte: since } },
+        { reviewedAt: null, appliedAt: { $gte: since } },
+        { reviewedAt: null, appliedAt: null, updatedAt: { $gte: since } },
+      ],
+    }),
   ]);
 
   return {
     since,
     ...computeKpis({
       stallEvents,
+      resolvedStalls,
       appliedPlans,
+      decidedPlans,
       labourRatePerHour: dealership?.labourRatePerHour || DEFAULT_LABOUR_RATE,
       since,
     }),
   };
 };
 
-module.exports = { computeKpis, getTodayKpis, startOfToday, DEFAULT_LABOUR_RATE };
+const loadDealership = async (dealershipIdInput) => {
+  // Aggregations don't convert ids automatically.
+  const dealershipId = new mongoose.Types.ObjectId(String(dealershipIdInput));
+  const dealership = await Dealership.findById(dealershipId)
+    .select("timeZone labourRatePerHour")
+    .lean();
+  return { dealershipId, dealership, timeZone: dealership?.timeZone || "Asia/Kolkata" };
+};
+
+// GET /api/kpis/today (#30): kept for existing callers.
+const getTodayKpis = async (dealershipIdInput, now = new Date()) => {
+  const { dealershipId, dealership, timeZone } = await loadDealership(dealershipIdInput);
+  return getKpis(dealershipId, dealership, startOfToday(timeZone, now));
+};
+
+// GET /api/kpis/summary (#45): today and this week in one call.
+const getKpiSummary = async (dealershipIdInput, now = new Date()) => {
+  const { dealershipId, dealership, timeZone } = await loadDealership(dealershipIdInput);
+  const [today, week] = await Promise.all([
+    getKpis(dealershipId, dealership, startOfToday(timeZone, now)),
+    getKpis(dealershipId, dealership, startOfWeek(timeZone, now)),
+  ]);
+  return { timeZone, today, week };
+};
+
+module.exports = {
+  computeKpis,
+  getTodayKpis,
+  getKpiSummary,
+  startOfToday,
+  startOfWeek,
+  DEFAULT_LABOUR_RATE,
+};

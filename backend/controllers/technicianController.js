@@ -62,8 +62,17 @@ const getAllTechnicians = async (req, res) => {
 
 const getTechniciansByDealership = async (req, res) => {
   try {
+    // #70: tenant guard. A manager may list only their own dealership's
+    // technicians; another rooftop's id is refused, not silently answered.
+    if (String(req.params.dealershipId) !== String(req.user.dealership)) {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied to another dealership's technicians",
+      });
+    }
+
     const technicians = await Technician.find({
-      dealership: req.params.dealershipId,
+      dealership: req.user.dealership,
       isActive: true,
     });
 

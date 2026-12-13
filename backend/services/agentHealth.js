@@ -4,13 +4,18 @@
 
 const axios = require("axios");
 const { agentEnabled } = require("./agentService");
+const { outageStatus } = require("./aiOutage");
 
 const aiServiceUrl = () =>
   (process.env.AI_SERVICE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
 // Pure: turns the raw facts into { ready, problems }. Exported for tests.
-const summarizeAgentHealth = ({ enabled, aiHealth = null, aiError = null }) => {
+const summarizeAgentHealth = ({ enabled, aiHealth = null, aiError = null, outage = null }) => {
   const problems = [];
+  // #58: a Manager switched on the outage demo
+  if (outage?.active) {
+    problems.push(`AI service outage simulated for the demo until ${new Date(outage.until).toISOString()}`);
+  }
   const agent = aiHealth?.agent || null;
 
   if (!enabled) {
@@ -27,6 +32,7 @@ const summarizeAgentHealth = ({ enabled, aiHealth = null, aiError = null }) => {
 
   return {
     ready: problems.length === 0,
+    simulatedOutage: Boolean(outage?.active),
     agentEnabled: enabled,
     aiServiceReachable: !aiError,
     llm: agent?.llm || null,
@@ -37,6 +43,10 @@ const summarizeAgentHealth = ({ enabled, aiHealth = null, aiError = null }) => {
 
 const getAgentHealth = async () => {
   const enabled = agentEnabled();
+  const outage = outageStatus();
+  if (outage.active) {
+    return summarizeAgentHealth({ enabled, aiError: "simulated outage", outage });
+  }
   try {
     const response = await axios.get(`${aiServiceUrl()}/`, { timeout: 8000 });
     return summarizeAgentHealth({ enabled, aiHealth: response.data });

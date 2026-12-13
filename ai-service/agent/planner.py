@@ -7,11 +7,18 @@ from typing import Dict, List, Optional, Tuple
 # If the best sourced plan takes longer than this, a warranty-safe alternate
 # part already on the shelf is preferred.
 ALTERNATE_IF_ETA_OVER_HOURS = 24
-RECEIVING_BUFFER_HOURS = 0.5
+# #71: time to receive, check in and stage a delivered part before the job
+# can restart. One hour everywhere: here, the guardrail, and the backend's
+# scheduleOptimizationService / preflight (60 minutes).
+RECEIVING_BUFFER_HOURS = 1.0
 PRIORITY_ORDER = {"Urgent": 0, "High": 1, "Medium": 2, "Low": 3}
 # #27: below this fill rate a source gets a warning
 LOW_FILL_RATE = 0.8
 MIN_FILL_HISTORY = 3
+# #151: a source's fill rate starts from the average of all known sources,
+# counted as this many orders, so real deliveries take over gradually (no
+# jump at the 3rd order). Same idea as sister-store reliability (#26).
+PRIOR_FILL_ORDERS = 3
 DEFAULT_LABOUR_RATE = 1500
 
 # #46: learning from late deliveries and manager decisions
@@ -22,40 +29,147 @@ REJECTION_SHARE = 0.5         # turned down at least this often -> penalty
 MAX_PREFERENCE_PENALTY = 20   # score points
 
 
+# #57: what the manager wants plans optimised for. Weights for the source
+# score: (delivery, price, reliability). "balanced" is the original #26 mix.
+PRIORITY_WEIGHTS = {
+    "balanced": (0.5, 0.2, 0.3),
+    "fastest": (0.7, 0.1, 0.2),
+    "cheapest": (0.2, 0.6, 0.2),
+}
+PRIORITY_LABELS = {"balanced": "Balanced", "fastest": "Fastest", "cheapest": "Cheapest"}
+
+
+def normalize_priority(value) -> str:
+    value = str(value or "").strip().lower()
+    return value if value in PRIORITY_WEIGHTS else "balanced"
+
+
 def option_key(option: dict) -> str:
     return f"{option['sourceType']}:{option['sourceId']}"
 
 
-def score_option(option: dict, part_unit_price: float) -> float:
-    """Same weights as the existing /sourcing/rank endpoint, so the agent and
-    the formula path rank sources the same way."""
+def score_option(option: dict, part_unit_price: float, priority: str = "balanced") -> float:
+    """Same weights as the /sourcing/rank endpoint for each priority, so the
+    agent and the formula path rank sources the same way."""
+    w_delivery, w_price, w_reliability = PRIORITY_WEIGHTS[normalize_priority(priority)]
     delivery = max(0.0, 100 - option["etaHours"] * 5)
     cost = max(0.0, 100 - (option["unitPrice"] / max(part_unit_price, 1)) * 20)
-    score = delivery * 0.5 + cost * 0.2 + option["reliabilityScore"] * 0.3
+    score = delivery * w_delivery + cost * w_price + option["reliabilityScore"] * w_reliability
     # #46: managers keep turning this source down
     score -= option.get("preferencePenalty", 0)
     return round(score, 2)
 
 
-def rank_options(options: List[dict], part_unit_price: float) -> List[dict]:
-    ranked = [{**o, "score": score_option(o, part_unit_price)} for o in options]
+def rank_options(options: List[dict], part_unit_price: float, priority: str = "balanced") -> List[dict]:
+    ranked = [{**o, "score": score_option(o, part_unit_price, priority)} for o in options]
     ranked.sort(key=lambda o: o["score"], reverse=True)
     return ranked
 
 
-def apply_fill_rates(options: List[dict], fill_rates: Dict[str, dict]) -> List[dict]:
+def fill_rate_prior(fill_rates: Dict[str, dict]) -> Optional[float]:
+    """#151: order-weighted average fill rate across every source with
+    delivery history. None when nothing has been delivered yet: then there is
+    nothing to learn from and listed stock is used as it is."""
+    orders = sum(int(h.get("orders", 0)) for h in (fill_rates or {}).values())
+    if orders < MIN_FILL_HISTORY:
+        return None
+    weighted = sum(float(h["rate"]) * int(h.get("orders", 0)) for h in fill_rates.values())
+    return round(min(1.0, max(0.0, weighted / orders)), 2)
+
+
+def blended_fill_rate(rate: Optional[float], orders: int, prior: Optional[float]) -> Optional[float]:
+    """#151: (observed rate x orders + prior x PRIOR_FILL_ORDERS) / (orders + PRIOR_FILL_ORDERS).
+    A new source starts at the prior; each delivery moves it towards its own record."""
+    if prior is None:
+        return rate if orders >= MIN_FILL_HISTORY else None
+    observed = (float(rate) * orders) if orders else 0.0
+    return round((observed + prior * PRIOR_FILL_ORDERS) / (orders + PRIOR_FILL_ORDERS), 2)
+
+
+def _record(entry) -> dict:
+    entry = entry or {}
+    return {"rate": entry.get("rate"), "orders": int(entry.get("orders") or 0)}
+
+
+def fill_rate_evidence(entry: Optional[dict], category: Optional[str],
+                       category_rates: Optional[Dict[str, dict]], overall: Optional[float]):
+    """#152: what to judge one source by, in this order:
+        1. this store's own orders from it        ("history" / "blended")
+        2. the same source at other stores        ("group")
+        3. the part category's average            ("category")
+        4. the average of all known sources       ("prior")
+    Returns (own record, prior rate, prior basis, prior description).
+
+    Older tools (and tests) send one record per source with no "store" key:
+    that record is treated as the source's own, as before #152."""
+    entry = entry or {}
+    if "store" in entry:
+        own = _record(entry.get("store"))
+        group = _record(entry)
+    else:
+        own, group = _record(entry), None
+
+    if group and group["orders"] >= MIN_FILL_HISTORY and group["orders"] > own["orders"]:
+        return own, group["rate"], "group", f"same source at other stores ({group['orders']} orders)"
+    cat = (category_rates or {}).get(category) if category else None
+    if cat and int(cat.get("orders") or 0) >= MIN_FILL_HISTORY:
+        return own, round(float(cat["rate"]), 2), "category", f"{category} parts average ({int(cat['orders'])} orders)"
+    if overall is not None:
+        return own, overall, "prior", "average of all known sources"
+    return own, None, None, None
+
+
+def apply_fill_rates(options: List[dict], fill_rates: Dict[str, dict],
+                     category: Optional[str] = None,
+                     category_rates: Optional[Dict[str, dict]] = None) -> List[dict]:
     """#27 phantom stock: count only the units a source is expected to really
-    deliver (listed x fill rate). Sources with little history keep their
-    listed quantity."""
+    deliver (listed x fill rate, rounded down).
+
+    #151 cold start: a source with little or no record of its own starts from
+    a prior, and its own deliveries take over gradually. An unproven source
+    (fewer than MIN_FILL_HISTORY orders of its own) still counts at least one
+    unit when it lists any, so a single listed part is never wiped out by a guess.
+
+    #152 pooled history: the prior is the best evidence available, in order:
+    the same source at other stores of the group, then the part category's
+    average, then the average of all sources (fill_rate_evidence).
+
+    fillRateBasis says where the number came from: "history" (enough orders
+    at this store), "blended" (a few orders here plus the prior), "group",
+    "category" or "prior" (nothing here yet), or None (no delivery data
+    anywhere: listed stock used as is). fillRateSource says it in words."""
+    overall = fill_rate_prior(fill_rates)
     adjusted = []
     for o in options:
-        history = fill_rates.get(option_key(o))
+        entry = (fill_rates or {}).get(option_key(o))
+        own, prior, prior_basis, prior_text = fill_rate_evidence(entry, category, category_rates, overall)
+        orders = own["orders"]
         listed = o["availableQuantity"]
-        o = {**o, "listedQuantity": listed, "fillRate": None, "fillOrders": 0}
-        if history and history["orders"] >= MIN_FILL_HISTORY:
-            o["fillRate"] = history["rate"]
-            o["fillOrders"] = history["orders"]
-            o["availableQuantity"] = int(listed * history["rate"])  # round down
+        rate = blended_fill_rate(own["rate"], orders, prior)
+        if orders >= MIN_FILL_HISTORY:
+            basis, source = "history", f"this store's {orders} orders"
+        elif rate is None:
+            basis, source = None, None
+        elif orders:
+            basis, source = "blended", f"{orders} order(s) here, blended with the {prior_text}"
+        else:
+            basis, source = prior_basis, prior_text
+        o = {
+            **o,
+            "listedQuantity": listed,
+            "fillRate": rate,
+            "fillOrders": orders,
+            "fillRateObserved": own["rate"] if orders else None,
+            "fillRateBasis": basis,
+            "fillRateSource": source,
+            "fillPrior": prior,
+            "fillPriorBasis": prior_basis,
+        }
+        if rate is not None:
+            expected = int(listed * rate)  # round down
+            if orders < MIN_FILL_HISTORY and listed > 0:
+                expected = max(1, expected)
+            o["availableQuantity"] = expected
         adjusted.append(o)
     return adjusted
 
@@ -164,7 +278,24 @@ def plan_variant(shortages: List[dict], strategy: str) -> dict:
         "etaHours": round(eta, 1),
         "fulfilled": fulfilled,
         "shortfall": shortfall,
+        "co2Kg": variant_co2(shortages, parts),  # #59
     }
+
+
+def _co2_by_key(shortages: List[dict]) -> Dict[str, Optional[float]]:
+    return {option_key(o): o.get("co2Kg") for s in shortages for o in s["options"]}
+
+
+def variant_co2(shortages: List[dict], parts: List[dict]) -> Optional[float]:
+    """#59: one van trip per source used, however many parts it sends."""
+    from .emissions import plan_co2_kg
+
+    sources = []
+    for item in parts:
+        for a in item.get("allocations", []):
+            source_type, _, source_id = a["key"].partition(":")
+            sources.append({"sourceType": source_type, "sourceId": source_id})
+    return plan_co2_kg(sources, _co2_by_key(shortages))
 
 
 def variant_total(variant: dict, labour_rate: float) -> float:
@@ -172,12 +303,31 @@ def variant_total(variant: dict, labour_rate: float) -> float:
     return variant["cost"] + variant["etaHours"] * labour_rate
 
 
-def rules_decision(shortages: List[dict], labour_rate: float = DEFAULT_LABOUR_RATE) -> dict:
-    """Pick the plan that covers the most units, then the lowest parts cost +
-    idle-bay cost (#28). Then, per part, prefer a warranty-safe alternate on
-    the shelf if sourcing falls short or takes over a day."""
+def choose_variant(variants: List[dict], labour_rate: float, priority: str = "balanced") -> dict:
+    """Always cover the most units first. Then, by the manager's priority (#57):
+      balanced  lowest parts cost + idle-bay cost (#28)
+      fastest   soonest arrival, then lowest cost
+      cheapest  lowest parts cost, then soonest arrival"""
+    priority = normalize_priority(priority)
+    if priority == "fastest":
+        key = lambda v: (v["shortfall"], v["etaHours"], v["cost"])
+    elif priority == "cheapest":
+        key = lambda v: (v["shortfall"], v["cost"], v["etaHours"])
+    else:
+        key = lambda v: (v["shortfall"], variant_total(v, labour_rate))
+    return min(variants, key=key)
+
+
+def rules_decision(
+    shortages: List[dict],
+    labour_rate: float = DEFAULT_LABOUR_RATE,
+    priority: str = "balanced",
+) -> dict:
+    """Pick the plan that covers the most units, then the best one for the
+    manager's priority (#57). Then, per part, prefer a warranty-safe
+    alternate on the shelf if sourcing falls short or takes over a day."""
     variants = [plan_variant(shortages, name) for name in STRATEGIES]
-    best = min(variants, key=lambda v: (v["shortfall"], variant_total(v, labour_rate)))
+    best = choose_variant(variants, labour_rate, priority)
 
     per_part = []
     for s, item in zip(shortages, best["parts"]):
@@ -221,9 +371,10 @@ def cost_comparison(shortages: List[dict], plan: dict, labour_rate: float) -> Op
 
     result = {
         "labourRatePerHour": labour_rate,
-        "chosen": {"cost": chosen_cost, "etaHours": chosen_eta},
-        "cheapest": {"cost": cheapest["cost"], "etaHours": cheapest["etaHours"]},
-        "fastest": {"cost": fastest["cost"], "etaHours": fastest["etaHours"]},
+        "priority": normalize_priority(plan.get("priority")),  # #57
+        "chosen": {"cost": chosen_cost, "etaHours": chosen_eta, "co2Kg": plan["totals"].get("co2Kg")},
+        "cheapest": {"cost": cheapest["cost"], "etaHours": cheapest["etaHours"], "co2Kg": cheapest["co2Kg"]},
+        "fastest": {"cost": fastest["cost"], "etaHours": fastest["etaHours"], "co2Kg": fastest["co2Kg"]},
         "rushPremium": 0.0,
         "idleHoursAvoided": 0.0,
         "idleCostAvoided": 0.0,
@@ -266,14 +417,29 @@ def fill_warnings(plan: dict, shortages: List[dict]) -> List[str]:
     for src in plan["sources"]:
         key = f"{src['sourceType']}:{src['sourceId']}"
         o = options.get((src["partId"], key))
-        if not o or o.get("fillRate") is None or o["fillRate"] >= LOW_FILL_RATE or key in seen:
+        own_record = o and o.get("fillOrders", 0) >= MIN_FILL_HISTORY
+        group_record = o and o.get("fillRateBasis") == "group"  # #152: poor record at other stores
+        if (
+            not o
+            or o.get("fillRate") is None
+            or o["fillRate"] >= LOW_FILL_RATE
+            or not (own_record or group_record)  # #151: a category or overall prior is not a record
+            or key in seen
+        ):
             continue
         seen.add(key)
-        warnings.append(
-            f"{src['sourceName']} has delivered only {round(o['fillRate'] * 100)}% of ordered units "
-            f"over {o['fillOrders']} recent orders, so the plan counts {o['availableQuantity']} "
-            f"of the {o['listedQuantity']} they list."
-        )
+        if own_record:
+            warnings.append(
+                f"{src['sourceName']} has delivered only {round((o.get('fillRateObserved') or o['fillRate']) * 100)}% of ordered units "
+                f"over {o['fillOrders']} recent orders, so the plan counts {o['availableQuantity']} "
+                f"of the {o['listedQuantity']} they list."
+            )
+        else:
+            warnings.append(
+                f"{src['sourceName']} is new to this store but has delivered only {round(o['fillRate'] * 100)}% "
+                f"of ordered units at other stores ({o['fillRateSource']}), so the plan counts "
+                f"{o['availableQuantity']} of the {o['listedQuantity']} they list."
+            )
     return warnings
 
 
@@ -336,14 +502,17 @@ def validate_decision(decision: dict, shortages: List[dict]) -> Tuple[bool, str]
 def assemble_plan(shortages: List[dict], decision: dict) -> dict:
     """Turn a (validated) decision into the plan block of the contract."""
     by_part = {s["partId"]: s for s in shortages}
-    sources, alternate = [], None
+    # #71: one entry per part that switches to an alternate. A single variable
+    # used to be overwritten, so with two short parts only the last alternate
+    # survived and the first part was silently left uncovered.
+    sources, alternates = [], []
     cost, eta, fulfilled, shortfall = 0.0, 0.0, 0, 0
 
     for item in decision["parts"]:
         s = by_part[item["partId"]]
         if item.get("alternatePartId"):
             alt = next(a for a in s["alternates"] if a["partId"] == item["alternatePartId"])
-            alternate = {
+            alternates.append({
                 "forPartId": s["partId"],
                 "partId": alt["partId"],
                 "partNumber": alt["partNumber"],
@@ -351,7 +520,7 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
                 "warrantySafe": alt["warrantySafe"],
                 "relation": alt.get("relation"),
                 "quantity": s["shortfall"],
-            }
+            })
             cost += alt["unitPrice"] * s["shortfall"]
             fulfilled += s["shortfall"]
             continue
@@ -374,6 +543,10 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
                 "estimatedCost": line_cost,
                 "score": o.get("score"),
                 "fillRate": o.get("fillRate"),
+                "fillRateBasis": o.get("fillRateBasis"),  # #151
+                "fillRateSource": o.get("fillRateSource"),  # #152
+                "distanceKm": o.get("distanceKm"),  # #59
+                "co2Kg": o.get("co2Kg"),
             })
             cost += line_cost
             eta = max(eta, o["etaHours"])
@@ -381,7 +554,7 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
         fulfilled += got
         shortfall += s["shortfall"] - got
 
-    if alternate:
+    if alternates:
         action = "use_alternate_part"
     elif sources:
         action = "source_parts"
@@ -391,7 +564,9 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
     return {
         "action": action,
         "sources": sources,
-        "alternatePart": alternate,
+        "alternateParts": alternates,
+        # first alternate, kept for readers written before #71
+        "alternatePart": alternates[0] if alternates else None,
         "reschedule": None,
         "pullForward": None,
         "costComparison": None,
@@ -401,18 +576,103 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
             "etaHours": round(eta, 1),
             "fulfilledQuantity": fulfilled,
             "shortfall": shortfall,
+            # #59: one van trip per source; None if any source has no estimate
+            "co2Kg": plan_co2(sources, shortages),
         },
     }
 
 
-def pick_pull_forward(ready_ros: List[dict]) -> Optional[dict]:
-    if not ready_ros:
-        return None
-    best = sorted(
+def plan_alternates(plan: dict) -> List[dict]:
+    """#71: every alternate in a plan, also for plans made before the list."""
+    many = plan.get("alternateParts")
+    if many:
+        return list(many)
+    one = plan.get("alternatePart")
+    return [one] if one else []
+
+
+def plan_co2(sources: List[dict], shortages: List[dict]) -> Optional[float]:
+    from .emissions import plan_co2_kg
+
+    if not sources:
+        return 0.0
+    return plan_co2_kg(sources, _co2_by_key(shortages))
+
+
+# #72: a pulled-forward job must start soon after the bay is freed
+PULL_FORWARD_START_WITHIN_MINUTES = 30
+PULL_FORWARD_DEFAULT_MINUTES = 60
+
+
+def _by_priority(ready_ros: List[dict]) -> List[dict]:
+    return sorted(
         ready_ros,
         key=lambda r: (PRIORITY_ORDER.get(r.get("priority"), 2), str(r.get("createdAt") or "")),
-    )[0]
-    return best
+    )
+
+
+def job_minutes(ro: dict) -> int:
+    """operations[].estimatedDuration is in minutes; 60 when nothing is filled in."""
+    total = sum(int(op.get("estimatedDuration") or 0) for op in ro.get("operations") or [])
+    return total if total > 0 else PULL_FORWARD_DEFAULT_MINUTES
+
+
+def pull_forward_fit(candidate: dict, *, now, bay: Optional[dict], technicians: List[dict],
+                     bookings: List[dict], time_zone: str, weekly_offs: List[int],
+                     window_end=None) -> Tuple[Optional[dict], str]:
+    """#72: can this ready job really run in the freed bay now?
+    Returns (slot, "") if it fits, else (None, reason). Checks that the bay
+    does the job's work, that a qualified technician is free within
+    PULL_FORWARD_START_WITHIN_MINUTES, and that it ends before the bay is
+    needed again (window_end). Pure: no database access."""
+    from datetime import timedelta
+    from .scheduling import find_slot
+
+    if not bay:
+        return None, "the freed bay is unknown"
+    services = [op.get("name") for op in candidate.get("operations") or [] if op.get("name")]
+    supported = {str(x).lower() for x in bay.get("supportedServices") or []}
+    if services and supported and not ({s.lower() for s in services} & supported):
+        return None, f"bay {bay.get('bayNumber') or bay.get('id')} doesn't do {', '.join(services)}"
+
+    minutes = job_minutes(candidate)
+    if window_end is not None and now + timedelta(minutes=minutes) > window_end:
+        free_for = max(0, int((window_end - now).total_seconds() // 60))
+        return None, f"needs {minutes} min but the bay is free for only {free_for} min"
+
+    # Neither job's existing booking blocks the other: one is leaving, one is moving up
+    busy = [b for b in bookings if b.get("repairOrderId") != candidate.get("id")]
+    slot = find_slot(
+        technicians, [bay], busy, time_zone, weekly_offs, now, minutes,
+        preferred_technician_id=candidate.get("assignedTechnicianId"),
+        required_services=services,
+    )
+    if not slot:
+        return None, "no qualified technician is free"
+    if slot["start"] > now + timedelta(minutes=PULL_FORWARD_START_WITHIN_MINUTES):
+        return None, "no qualified technician is free now"
+    if window_end is not None and slot["end"] > window_end:
+        return None, "it would run past the time the bay is needed again"
+    return slot, ""
+
+
+def pick_pull_forward(ready_ros: List[dict]) -> Optional[dict]:
+    """The most urgent ready job, oldest first on ties (no fit check)."""
+    ordered = _by_priority(ready_ros or [])
+    return ordered[0] if ordered else None
+
+
+def pick_feasible_pull_forward(ready_ros: List[dict], **fit_args) -> Tuple[Optional[dict], List[dict]]:
+    """#72: the most urgent ready job that fits the freed bay now (see
+    pull_forward_fit for fit_args). Returns (job with its "slot", skipped),
+    where skipped says why each more urgent job didn't fit."""
+    skipped = []
+    for candidate in _by_priority(ready_ros or []):
+        slot, reason = pull_forward_fit(candidate, **fit_args)
+        if slot:
+            return {**candidate, "slot": slot}, skipped
+        skipped.append({"roNumber": candidate.get("roNumber"), "reason": reason})
+    return None, skipped
 
 
 def rules_confidence(plan: dict) -> float:
@@ -443,8 +703,7 @@ def rules_explanation(ro: dict, shortages: List[dict], plan: dict) -> str:
         )
 
     lines = [f"{ro['roNumber']} is short {parts}."]
-    if plan["alternatePart"]:
-        alt = plan["alternatePart"]
+    for alt in plan_alternates(plan):
         relation = (alt.get("relation") or "equivalent").lower()
         lines.append(
             f"Use {alt['name']} ({alt['partNumber']}), {_article(relation)} {relation} part that is "
@@ -456,7 +715,13 @@ def rules_explanation(ro: dict, shortages: List[dict], plan: dict) -> str:
             f"{s['quantity']} from {s['sourceName']} (₹{s['unitPrice']:,.0f} each, ~{_hours(s['etaHours'])})"
             for s in plan["sources"]
         )
-        lines.append(f"Source {src}, ranked on delivery time, price and reliability.")
+        priority = normalize_priority(plan.get("priority"))
+        why = {
+            "balanced": "ranked on delivery time, price and reliability",
+            "fastest": "fastest delivery first, as the manager's priority is Fastest",
+            "cheapest": "lowest price first, as the manager's priority is Cheapest",
+        }[priority]
+        lines.append(f"Source {src}, {why}.")
         if t["shortfall"] > 0:
             lines.append(
                 f"Total ₹{t['cost']:,.0f}; these arrive in about {_hours(t['etaHours'])}, but "
@@ -464,6 +729,8 @@ def rules_explanation(ro: dict, shortages: List[dict], plan: dict) -> str:
             )
         else:
             lines.append(f"Total ₹{t['cost']:,.0f}; everything arrives in about {_hours(t['etaHours'])}.")
+        if t.get("co2Kg"):
+            lines.append(f"Transport adds about {t['co2Kg']:g} kg CO₂.")
     if plan.get("costComparison") and plan["costComparison"].get("summary"):
         lines.append(plan["costComparison"]["summary"])
     lines.extend(plan.get("warnings") or [])

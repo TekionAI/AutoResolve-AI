@@ -67,6 +67,7 @@ def default_ro(required=3, **overrides):
             "partId": PART_ID,
             "partNumber": "BRK-PAD-F",
             "name": "Front brake pad set",
+            "category": "Brakes",
             "unitPrice": PART_PRICE,
             "requiredQuantity": required,
         }],
@@ -88,11 +89,13 @@ class FakeTools:
         vendors=None,
         alternates=None,
         fill_rates=None,
+        category_rates=None,
         history=None,
         technicians=None,
         bays=None,
         bookings=None,
         ready=None,
+        priority="balanced",
     ):
         self.ro = ro or default_ro()
         self.local = local or {}
@@ -100,6 +103,7 @@ class FakeTools:
         self.vendors = vendors or {}
         self.alternates = alternates or {}
         self.fill_rates = fill_rates or {}
+        self.category_rates = category_rates or {}
         self.history = history
         self.technicians = technicians if technicians is not None else [
             {"id": "t1", "name": "Suresh", "skills": ["Brake service"], "shiftStart": "09:00", "shiftEnd": "18:00"},
@@ -109,6 +113,7 @@ class FakeTools:
         ]
         self.bookings = bookings or []
         self.ready = ready or []
+        self.priority = priority  # #57: the dealership's saved setting
         self.calls = []
 
     def _log(self, name):
@@ -131,6 +136,7 @@ class FakeTools:
             "timeZone": "Asia/Kolkata",
             "weeklyOffs": [7],
             "labourRatePerHour": 1500,
+            "sourcingPriority": self.priority,
         }
 
     def check_local_stock(self, dealership_id, part_id, repair_order_id):
@@ -141,13 +147,17 @@ class FakeTools:
         self._log("check_sister_stores")
         return [{**o, "unitPrice": float(unit_price)} for o in self.sisters.get(part_id, [])]
 
-    def check_vendors(self, part_id):
+    def check_vendors(self, part_id, dealership=None):
         self._log("check_vendors")
         return copy.deepcopy(self.vendors.get(part_id, []))
 
-    def get_fill_rates(self):
+    def get_fill_rates(self, dealership_id=None):
         self._log("get_fill_rates")
         return copy.deepcopy(self.fill_rates)
+
+    def get_category_fill_rates(self):
+        self._log("get_category_fill_rates")
+        return copy.deepcopy(self.category_rates)
 
     def get_source_history(self, dealership_id, repair_order_id=None):
         self._log("get_source_history")
