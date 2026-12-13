@@ -45,14 +45,31 @@ const repairOrderSchema = new mongoose.Schema(
       },
       // #37: when the warranty started (date of sale to the first owner),
       // and whether the customer bought the extended warranty
+      // #75: also checked here, so a warranty claim (#74) is never built on
+      // a sale date in the future or before 1990.
       saleDate: {
         type: Date,
         default: null,
+        validate: {
+          validator: (value) =>
+            value === null ||
+            value === undefined ||
+            (value <= new Date() && value >= new Date("1990-01-01")),
+          message: "Sale date must be a past date after 1990",
+        },
       },
       extendedWarranty: {
         type: Boolean,
         default: false,
       },
+    },
+
+    // #75: true when the customer's warranty should pay for this job. The
+    // claim draft (#77) is only built for warranty jobs. Warranty start is
+    // vehicle.saleDate and mileage is vehicle.mileage.
+    isWarrantyJob: {
+      type: Boolean,
+      default: false,
     },
 
     operations: [
