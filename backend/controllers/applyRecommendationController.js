@@ -185,6 +185,7 @@ const applyRecommendation = async (req, res) => {
           if (!needsApproval) {
             sisterStock.quantity -= quantity;
             sisterStock.lastStockUpdate = new Date();
+            sisterStock.lastMovementAt = sisterStock.lastStockUpdate; // #90
 
             await sisterStock.save({ session });
           }
@@ -257,6 +258,10 @@ const applyRecommendation = async (req, res) => {
             vendor: source.sourceType === "Vendor" ? source.vendor : null,
             sourceName: source.sourceName || "",
             orderedQuantity: quantity,
+            // #135: price the vendor quoted, kept for the vendor score
+            unitPrice: source.unitPrice != null && Number.isFinite(Number(source.unitPrice))
+              ? Number(source.unitPrice)
+              : null,
             status: awaiting
               ? "Awaiting Approval"
               : source.sourceType === "Vendor"

@@ -84,6 +84,7 @@ const applyPartConsumption = (repairOrder, inventories, now = new Date()) => {
       (r) => idOf(r.repairOrder) !== roId
     );
     inv.lastStockUpdate = now;
+    if (usedQuantity > 0) inv.lastMovementAt = now; // #90
 
     if (usedQuantity > 0) {
       consumed.push({

@@ -119,6 +119,7 @@ const approveTransfer = async ({ incomingId, user, now = new Date() }) => {
 
       stock.quantity -= quantity;
       stock.lastStockUpdate = now;
+      stock.lastMovementAt = now; // #90
       await stock.save({ session });
 
       incoming.status = "In Transit";
