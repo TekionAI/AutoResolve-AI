@@ -47,6 +47,14 @@ const inventorySchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    // #90: when stock last LEFT the shelf (used on a job or sent to another
+    // store). Receiving or reserving stock does not count. The dead-stock
+    // job (#93) reads this through lastMovement(); null means no stock has
+    // left yet, so the record's creation date is used.
+    lastMovementAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -57,5 +65,10 @@ inventorySchema.index(
   { dealership: 1, part: 1 },
   { unique: true }
 );
+
+// #90: the date used to judge how long this item has sat unused.
+inventorySchema.methods.lastMovement = function () {
+  return this.lastMovementAt || this.createdAt || null;
+};
 
 module.exports = mongoose.model("Inventory", inventorySchema);

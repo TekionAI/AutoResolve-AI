@@ -61,6 +61,8 @@ const incomingStockSchema = new mongoose.Schema(
     sourceName: { type: String, trim: true, default: "" },
 
     orderedQuantity: { type: Number, required: true, min: 1 },
+    // #135: price per unit agreed when the plan was applied (vendor orders)
+    unitPrice: { type: Number, default: null, min: 0 },
     receivedQuantity: { type: Number, default: 0, min: 0 },
     damagedQuantity: { type: Number, default: 0, min: 0 },
 
@@ -91,6 +93,19 @@ const incomingStockSchema = new mongoose.Schema(
       reason: { type: String, trim: true, default: "" },
     },
     receipts: [receiptSchema],
+    // #135: promised vs actual, saved when a vendor order is fully received.
+    // Built by utils/deliveryOutcome.js; read by the vendor score (#136).
+    outcome: {
+      promisedAt: { type: Date, default: null },
+      completedAt: { type: Date, default: null },
+      delayHours: { type: Number, default: null },
+      onTime: { type: Boolean, default: null },
+      orderedQuantity: { type: Number },
+      receivedQuantity: { type: Number },
+      damagedQuantity: { type: Number },
+      unitPrice: { type: Number, default: null },
+      totalCost: { type: Number, default: null },
+    },
     // Every ETA change reported by the supplier (task #21).
     etaChanges: [
       {

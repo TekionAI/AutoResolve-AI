@@ -16,6 +16,7 @@ const {
   respondToDeliverySlip,
 } = require("../services/stallWatcher");
 const { sendClientError } = require("../utils/clientError");
+const { buildDeliveryOutcome } = require("../utils/deliveryOutcome");
 const { notifyCustomerOfEtaChange } = require("../services/customerStatusService");
 const { emitArcEvent } = require("../services/arcEventService");
 
@@ -153,6 +154,11 @@ const receiveIncomingStock = async (req, res) => {
       });
       incoming.status =
         incoming.outstandingQuantity === 0 ? "Received" : "Partially Received";
+      // #135: a finished vendor order keeps promised vs actual
+      if (incoming.status === "Received") {
+        const outcome = buildDeliveryOutcome(incoming);
+        if (outcome) incoming.outcome = outcome;
+      }
       await incoming.save({ session });
 
       // 3. Reserve the new stock: the job it was ordered for first, then

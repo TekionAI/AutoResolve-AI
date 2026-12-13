@@ -75,6 +75,13 @@ const dealershipSchema = new mongoose.Schema(
       enum: ["Balanced", "Fastest", "Cheapest"],
       default: "Balanced",
     },
+    // #92: dead-stock rebalancing rules a Manager can change. Defaults live
+    // in utils/rebalanceSettings.js; the nightly job (#93) reads them.
+    rebalanceSettings: {
+      deadStockDays: { type: Number, min: 30, max: 730 },
+      minValue: { type: Number, min: 0 },
+      maxTransferCost: { type: Number, min: 0 },
+    },
     isActive: {
       type: Boolean,
       default: true,
