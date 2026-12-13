@@ -43,6 +43,8 @@ const pickNewRepairOrderInput = (body = {}) =>
             model: body.vehicle.model,
             registrationNumber: body.vehicle.registrationNumber,
             mileage: body.vehicle.mileage,
+            saleDate: body.vehicle.saleDate, // #75
+            extendedWarranty: body.vehicle.extendedWarranty, // #75
           })
         : undefined,
     operations: Array.isArray(body.operations)
@@ -62,6 +64,8 @@ const pickNewRepairOrderInput = (body = {}) =>
         )
       : undefined,
     priority: body.priority,
+    isWarrantyJob:
+      typeof body.isWarrantyJob === "boolean" ? body.isWarrantyJob : undefined, // #75
   });
 
 const createRepairOrder = async (req, res) => {
@@ -403,6 +407,9 @@ const EDITABLE_PATHS = new Set([
   "vehicle.model",
   "vehicle.registrationNumber",
   "vehicle.mileage",
+  "vehicle.saleDate", // #75
+  "vehicle.extendedWarranty", // #75
+  "isWarrantyJob", // #75
 ]);
 
 // { customer: { phone: "1" } } -> [["customer.phone", "1"]]
