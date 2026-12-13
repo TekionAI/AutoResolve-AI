@@ -276,6 +276,14 @@ const actOnWaitingRepairOrderUnguarded = async (repairOrder, now, trigger, resul
   });
   result.stallDetected = Boolean(event);
 
+  // #142: a job stuck for a long time offers the customer a loaner car
+  // (also when a plan is already on its way; reviewLoaner only offers once).
+  const openStall = event || (await StallEvent.findOne({ key, status: "Open" }).select("detectedAt").lean());
+  await require("./loanerService").reviewLoanerSafely(repairOrder._id, {
+    now,
+    stalledSince: openStall?.detectedAt || null,
+  });
+
   // Someone (or an earlier scan) is already working on it.
   const hasActivePlan = await Recommendation.exists({
     repairOrder: repairOrder._id,

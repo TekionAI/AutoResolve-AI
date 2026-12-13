@@ -39,6 +39,13 @@ const repairOrderSchema = new mongoose.Schema(
         type: String,
         required: true,
       },
+      // #129: 17-character VIN, used to match recall campaigns (optional)
+      vin: {
+        type: String,
+        trim: true,
+        uppercase: true,
+        default: null,
+      },
       mileage: {
         type: Number,
         default: 0,
@@ -165,7 +172,7 @@ const repairOrderSchema = new mongoose.Schema(
       {
         kind: {
           type: String,
-          enum: ["eta_change", "parts_ordered", "manual"],
+          enum: ["eta_change", "parts_ordered", "manual", "loaner"],
           default: "eta_change",
         },
         summary: { type: String, trim: true },
@@ -183,6 +190,26 @@ const repairOrderSchema = new mongoose.Schema(
         createdAt: { type: Date, default: Date.now },
       },
     ],
+
+    // #142-#144: courtesy car while this car waits for parts. Offered by the
+    // loaner rule, answered by the customer on the status page; dueBack
+    // follows the part ETA (#143). The car itself is a LoanerVehicle (#141).
+    loaner: {
+      status: {
+        type: String,
+        enum: ["None", "Offered", "Accepted", "Declined", "Unavailable", "Returned"],
+        default: "None",
+      },
+      vehicle: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "LoanerVehicle",
+        default: null,
+      },
+      offeredAt: { type: Date, default: null },
+      respondedAt: { type: Date, default: null },
+      dueBack: { type: Date, default: null },
+      reason: { type: String, trim: true, default: "" },
+    },
   },
   {
     timestamps: true,

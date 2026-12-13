@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 from .db import to_object_id
+from .vendor_scores import vendor_score_summary  # #137
 from .emissions import road_km
 from .history import effects as history_effects
 from .history import summarize as summarize_history
@@ -55,6 +56,7 @@ def sister_eta_hours(home: dict, sister: dict) -> float:
     if (home_loc.get("state") or "").lower() == (sister_loc.get("state") or "").lower():
         return 5.0
     return 12.0
+
 
 
 class AgentTools:
@@ -192,7 +194,11 @@ class AgentTools:
                 "availableQuantity": int(row.get("availableQuantity", 0)),
                 "unitPrice": float(row.get("unitPrice", 0) or 0),
                 "etaHours": float(row.get("estimatedDeliveryHours", vendor.get("averageDeliveryTime", 24)) or 0),
+                # #137: the backend's monthly scorecard (#136) writes the vendor's
+                # reliabilityScore; its delays at this store are added by
+                # planner.apply_history (#46), so the ETA is not changed here.
                 "reliabilityScore": float(vendor.get("reliabilityScore", 80) or 80),
+                "vendorScore": vendor_score_summary(vendor.get("scorecard")),
                 # #59: vendors have an address but rarely coordinates
                 "distanceKm": road_km((dealership or {}).get("location"), addr)[0] if dealership else None,
             })

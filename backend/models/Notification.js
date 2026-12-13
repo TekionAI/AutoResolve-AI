@@ -36,6 +36,9 @@ const notificationSchema = new mongoose.Schema(
         "TRANSFER_REQUEST",
         "TRANSFER_APPROVED",
         "TRANSFER_DECLINED",
+        "LOANER", // #142-#144
+        "SHORTAGE_FORECAST", // #109/#111
+        "RECALL", // #129-#133
         "GENERAL",
       ],
       default: "GENERAL",
@@ -63,6 +66,7 @@ const notificationSchema = new mongoose.Schema(
           "Schedule",
           "Inventory",
           "IncomingStock",
+          "RecallCampaign", // #129-#133
         ],
       },
       entityId: {

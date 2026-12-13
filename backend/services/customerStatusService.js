@@ -67,6 +67,7 @@ const getPublicStatus = async (token, now = new Date()) => {
 
   const repairOrder = await RepairOrder.findOne({ statusToken: token })
     .populate("dealership", "name contactNumber timeZone location")
+    .populate("loaner.vehicle", "make model") // #144: the car on offer, no registration
     .lean();
 
   if (!repairOrder || linkExpired(repairOrder, now)) return null;
@@ -166,6 +167,10 @@ const notifyCustomerOfEtaChange = async ({
     },
     now,
   });
+
+  // #142/#143: a long wait offers a loaner car; a car on loan follows the ETA.
+  // Required here, not at the top: loanerService also uses customerStatus utils.
+  await require("./loanerService").reviewLoanerSafely(repairOrder._id, { now, readyBy });
 
   return { ...update, roNumber: repairOrder.roNumber, link: url };
 };

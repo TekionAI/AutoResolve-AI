@@ -13,11 +13,17 @@
 //   rupeesPerRo           rupeesRecovered / repair orders with an applied plan
 //   avgResolutionMinutes  average detected -> resolved time of stalls
 //                         resolved in the period
+// #113:
+//   stallPrevention       bookings the pre-flight check warned about that
+//                         went ahead without a parts stall, vs jobs that
+//                         stalled on parts (utils/stallPrevention.js)
 const mongoose = require("mongoose");
 const { DateTime } = require("luxon");
 const StallEvent = require("../models/StallEvent");
 const Recommendation = require("../models/Recommendation");
 const Dealership = require("../models/Dealership");
+const PreflightRun = require("../models/PreflightRun");
+const { stallPreventionStats } = require("../utils/stallPrevention");
 
 const DEFAULT_LABOUR_RATE = 1500; // ₹ per hour
 
@@ -155,8 +161,11 @@ const getKpis = async (dealershipId, dealership, since) => {
     }),
   ]);
 
+  const stallPrevention = await getStallPrevention(dealershipId, since);
+
   return {
     since,
+    stallPrevention,
     ...computeKpis({
       stallEvents,
       resolvedStalls,
@@ -166,6 +175,29 @@ const getKpis = async (dealershipId, dealership, since) => {
       since,
     }),
   };
+};
+
+// #113: pre-flight warnings that held vs parts stalls that happened.
+const PREFLIGHT_LOOKBACK_DAYS = 8; // a 7-day look-ahead run can warn a week early
+const getStallPrevention = async (dealershipId, since, now = new Date()) => {
+  const runs = await PreflightRun.find({
+    dealership: dealershipId,
+    ranAt: { $gte: new Date(since.getTime() - PREFLIGHT_LOOKBACK_DAYS * 86400000) },
+  })
+    .select("ranAt bookings.repairOrder bookings.roNumber bookings.startsAt bookings.risk")
+    .lean();
+  const warnedRos = [
+    ...new Set(runs.flatMap((r) => (r.bookings || []).map((b) => String(b.repairOrder)).filter(Boolean))),
+  ].filter((id) => mongoose.Types.ObjectId.isValid(id));
+  const earliest = runs.reduce((m, r) => (r.ranAt < m ? r.ranAt : m), since);
+  const stallEvents = await StallEvent.find({
+    dealership: dealershipId,
+    reason: "PARTS_SHORT",
+    $or: [{ detectedAt: { $gte: since } }, { repairOrder: { $in: warnedRos }, detectedAt: { $gte: earliest } }],
+  })
+    .select("repairOrder reason detectedAt")
+    .lean();
+  return stallPreventionStats({ runs, stallEvents, since, now });
 };
 
 const loadDealership = async (dealershipIdInput) => {
@@ -195,6 +227,7 @@ const getKpiSummary = async (dealershipIdInput, now = new Date()) => {
 
 module.exports = {
   computeKpis,
+  getStallPrevention,
   getTodayKpis,
   getKpiSummary,
   startOfToday,

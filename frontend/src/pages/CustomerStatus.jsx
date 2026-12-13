@@ -81,6 +81,62 @@ function Stepper({ stages, current }) {
   );
 }
 
+// #144: the loaner car offered while the parts are on their way. The
+// customer answers here; the return date follows the part ETA (#143).
+function LoanerCard({ loaner, timeZone, onAnswer, busy, error }) {
+  if (!loaner) return null;
+  const until = loaner.dueBack ? formatWhen(loaner.dueBack, timeZone) : null;
+
+  if (loaner.status === 'Offered') {
+    return (
+      <section className="rounded-2xl bg-paper-2 p-5 shadow-sm ring-2 ring-accent/40">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <Car size={16} className="text-accent" /> Need a car while you wait?
+        </h2>
+        <p className="mt-2 text-sm text-ink-2">
+          Your parts are taking a while, so we can lend you {loaner.car ? <strong>{loaner.car}</strong> : 'a car'} free
+          of charge{until ? <> until <strong>{until}</strong></> : ''}. If the parts are late, you can keep it longer.
+        </p>
+        {error && <p className="mt-2 text-xs text-error">{error}</p>}
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={() => onAnswer(true)}
+            disabled={busy}
+            className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60"
+          >
+            {busy ? 'Saving…' : 'Yes, please'}
+          </button>
+          <button
+            onClick={() => onAnswer(false)}
+            disabled={busy}
+            className="flex-1 rounded-xl px-4 py-2.5 text-sm font-medium text-ink-2 ring-1 ring-rule hover:bg-paper disabled:opacity-60"
+          >
+            No, thanks
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const text = {
+    Accepted: `${loaner.car || 'Your loaner car'} is waiting for you at the service desk.${until ? ` Please return it by ${until}.` : ''}`,
+    Declined: 'You said you do not need a loaner car. Call us if that changes.',
+    Unavailable: 'Sorry, every loaner car is out right now. The service desk will call you.',
+    Returned: 'Loaner car returned. Thank you!'
+  }[loaner.status];
+  if (!text) return null;
+
+  return (
+    <section className="flex items-start gap-3 rounded-2xl bg-paper-2 p-5 shadow-sm ring-1 ring-rule">
+      <Car size={20} className={loaner.status === 'Accepted' ? 'shrink-0 text-accent' : 'shrink-0 text-muted'} />
+      <div>
+        <h2 className="text-sm font-semibold">Loaner car</h2>
+        <p className="mt-1 text-sm text-ink-2">{text}</p>
+      </div>
+    </section>
+  );
+}
+
 export default function CustomerStatus() {
   const { token } = useParams();
   const [status, setStatus] = useState(null);
@@ -89,6 +145,8 @@ export default function CustomerStatus() {
   const [refreshing, setRefreshing] = useState(false);
   const [checkedAt, setCheckedAt] = useState(null);
   const hasStatus = useRef(false);
+  const [answering, setAnswering] = useState(false);
+  const [loanerError, setLoanerError] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -117,6 +175,22 @@ export default function CustomerStatus() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const answerLoaner = async (accept) => {
+    try {
+      setAnswering(true);
+      setLoanerError(null);
+      const res = await customerStatusService.answerLoaner(token, accept);
+      const loaner = res.data?.data?.loaner;
+      if (loaner) setStatus((current) => (current ? { ...current, loaner } : current));
+      load();
+    } catch (err) {
+      setLoanerError(err.response?.data?.message || 'We could not save your answer. Please try again or call us.');
+      load();
+    } finally {
+      setAnswering(false);
+    }
+  };
 
   useAutoRefresh(load, REFRESH_MS);
 
@@ -203,6 +277,16 @@ export default function CustomerStatus() {
               </div>
             )}
           </section>
+        )}
+
+        {!cancelled && (
+          <LoanerCard
+            loaner={status.loaner}
+            timeZone={tz}
+            onAnswer={answerLoaner}
+            busy={answering}
+            error={loanerError}
+          />
         )}
 
         {status.partsOnTheWay?.length > 0 && (

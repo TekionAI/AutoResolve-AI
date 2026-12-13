@@ -49,11 +49,12 @@ const fakeRes = () => ({
   },
 });
 
-test("the three outbound event types are the ones ARC expects", () => {
+test("the outbound event types are the ones ARC expects", () => {
   assert.deepEqual(OUTBOUND_EVENTS, [
     "parts.eta_changed",
     "schedule.resequenced",
     "customer.update_drafted",
+    "recall.vehicle_identified", // #133
   ]);
 });
 

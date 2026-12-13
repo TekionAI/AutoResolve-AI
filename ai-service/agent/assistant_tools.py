@@ -329,3 +329,51 @@ class AssistantTools:
             "bookings": bookings,
             "freeNow": sorted(n for n in all_techs if n and n not in busy_now),
         }
+
+    def vendor_scores(self, order: str = "best", part: str = "") -> List[dict]:
+        """#139: vendors ranked by their monthly scorecard (#136). With a part,
+        only vendors that list it now. order "worst" puts the weakest first."""
+        vendor_ids = None
+        part_name = None
+        words = [w for w in re.split(r"\s+", (part or "").strip()) if w]
+        if words:
+            conditions = [
+                {"$or": [
+                    {"name": {"$regex": re.escape(w), "$options": "i"}},
+                    {"partNumber": {"$regex": re.escape(w), "$options": "i"}},
+                ]}
+                for w in words[:6]
+            ]
+            found = list(self.db.parts.find({"$and": conditions, "isActive": {"$ne": False}}, {"name": 1}).limit(5))
+            if not found:
+                return []
+            part_name = found[0].get("name")
+            vendor_ids = {
+                row.get("vendor") for row in self.db.vendorinventories.find(
+                    {"part": {"$in": [p["_id"] for p in found]}, "isAvailable": True, "availableQuantity": {"$gt": 0}},
+                    {"vendor": 1},
+                )
+            }
+        query = {"isActive": {"$ne": False}}
+        if vendor_ids is not None:
+            query["_id"] = {"$in": list(vendor_ids)}
+        rows = []
+        for v in self.db.vendors.find(query, {"name": 1, "reliabilityScore": 1, "scorecard": 1}):
+            card = v.get("scorecard") or {}
+            score = card.get("score", v.get("reliabilityScore"))
+            rows.append({
+                "name": v.get("name"),
+                "score": float(score) if score is not None else None,
+                "grade": card.get("grade"),
+                "basis": card.get("basis"),
+                "orders": int(card.get("orders") or 0),
+                "onTimeRate": card.get("onTimeRate"),
+                "fillRate": card.get("fillRate"),
+                "avgDelayHours": card.get("avgDelayHours"),
+                "month": card.get("month"),
+                "part": part_name,
+            })
+        rows.sort(key=lambda r: (r["score"] is None, -(r["score"] or 0), r["name"] or ""))
+        if order == "worst":
+            rows = [r for r in rows if r["score"] is not None][::-1]
+        return rows[:LIST_LIMIT]

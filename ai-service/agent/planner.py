@@ -20,6 +20,10 @@ MIN_FILL_HISTORY = 3
 # jump at the 3rd order). Same idea as sister-store reliability (#26).
 PRIOR_FILL_ORDERS = 3
 DEFAULT_LABOUR_RATE = 1500
+# #153: urgent jobs don't bet everything on a source with no record here
+HEDGE_PRIORITIES = {"Urgent"}
+UNPROVEN_BASES = {"blended", "group", "category", "prior"}
+HEDGE_MAX_EXTRA_HOURS = 12  # a split may wait this much longer for the proven source
 
 # #46: learning from late deliveries and manager decisions
 MIN_DELIVERY_HISTORY = 3      # deliveries before a source's lateness counts
@@ -352,6 +356,101 @@ def rules_decision(
     return {"parts": per_part, "strategy": best["strategy"]}
 
 
+def is_unproven(option: dict) -> bool:
+    """#153: too few orders at this store to trust its stock (#151/#152)."""
+    return option.get("fillRateBasis") in UNPROVEN_BASES
+
+
+def is_proven(option: dict) -> bool:
+    return option.get("fillRateBasis") == "history" and (option.get("fillRate") or 0) >= LOW_FILL_RATE
+
+
+def hedge_unproven(shortages: List[dict], decision: dict, ro_priority: Optional[str]) -> Tuple[dict, List[str]]:
+    """#153: on an urgent job, don't rely on an unproven source alone.
+
+    For each allocation from an unproven source:
+      split   2+ units and a proven source (own record, fills 80%+) has
+              spare stock and is at most HEDGE_MAX_EXTRA_HOURS slower:
+              move half of the units (rounded down) to it
+      buffer  otherwise order 1 extra unit from the same source if it lists
+              one, marked as buffer: it doesn't count towards the job, and
+              goes to the shelf if not needed
+    Runs after validation (a buffer is more than the shortfall on purpose).
+    Returns (new decision, notes for the plan's warnings)."""
+    if ro_priority not in HEDGE_PRIORITIES:
+        return decision, []
+
+    by_part = {s["partId"]: s for s in shortages}
+    notes: List[str] = []
+    parts = []
+    for item in decision.get("parts", []):
+        s = by_part.get(item.get("partId"))
+        if not s or item.get("alternatePartId"):
+            parts.append(item)
+            continue
+        options = {option_key(o): o for o in s["options"]}
+        allocations = [dict(a) for a in item.get("allocations", [])]
+        used = defaultdict_int(allocations)
+
+        for a in list(allocations):
+            o = options.get(a["key"])
+            if not o or not is_unproven(o) or a.get("buffer"):
+                continue
+            qty = a["quantity"]
+            why = o.get("fillRateSource") or "no orders here yet"
+            proven = sorted(
+                (
+                    p for p in s["options"]
+                    if option_key(p) != a["key"] and is_proven(p) and not p.get("rejectedHere")
+                    and p["availableQuantity"] - used[option_key(p)] > 0
+                    and p["etaHours"] <= o["etaHours"] + HEDGE_MAX_EXTRA_HOURS
+                ),
+                key=lambda p: (p["etaHours"], -(p.get("score") or 0)),
+            )
+            if qty >= 2 and proven:
+                target = proven[0]
+                tkey = option_key(target)
+                move = min(qty // 2, target["availableQuantity"] - used[tkey])
+                a["quantity"] -= move
+                existing = next((x for x in allocations if x["key"] == tkey), None)
+                if existing:
+                    existing["quantity"] += move
+                else:
+                    allocations.append({"key": tkey, "quantity": move, "hedge": "split"})
+                used[tkey] += move
+                used[a["key"]] -= move
+                a["hedge"] = "split"
+                notes.append(
+                    f"Urgent job: {move} of the {qty} × {s['name']} now come from {target['sourceName']} "
+                    f"(proven record) instead of {o['sourceName']}, which is new to this store ({why}), "
+                    f"so a short delivery can't hold up the whole job."
+                )
+            elif o.get("listedQuantity", o["availableQuantity"]) > qty:
+                a["buffer"] = 1
+                a["hedge"] = "buffer"
+                notes.append(
+                    f"Urgent job: 1 extra {s['name']} ordered from {o['sourceName']} as a buffer, "
+                    f"because it is new to this store ({why}). If all arrive, the spare goes to the shelf."
+                )
+            else:
+                notes.append(
+                    f"Urgent job: {o['sourceName']} is new to this store ({why}) and nothing else can back it "
+                    f"up for {s['name']}; check its stock by phone before the car is booked back."
+                )
+        allocations = [x for x in allocations if x["quantity"] > 0 or x.get("buffer")]
+        parts.append({**item, "allocations": allocations})
+    return {**decision, "parts": parts}, notes
+
+
+def defaultdict_int(allocations: List[dict]) -> Dict[str, int]:
+    from collections import defaultdict
+
+    used: Dict[str, int] = defaultdict(int)
+    for a in allocations:
+        used[a["key"]] += a["quantity"]
+    return used
+
+
 def _rupees(value: float) -> str:
     return f"₹{value:,.0f}"
 
@@ -529,7 +628,8 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
         got = 0
         for a in item.get("allocations", []):
             o = options[a["key"]]
-            line_cost = round(o["unitPrice"] * a["quantity"], 2)
+            buffer = int(a.get("buffer") or 0)  # #153: extra unit, not for the job
+            line_cost = round(o["unitPrice"] * (a["quantity"] + buffer), 2)
             sources.append({
                 "sourceType": o["sourceType"],
                 "sourceId": o["sourceId"],
@@ -537,7 +637,9 @@ def assemble_plan(shortages: List[dict], decision: dict) -> dict:
                 "location": o.get("location"),
                 "partId": s["partId"],
                 "partName": s["name"],
-                "quantity": a["quantity"],
+                "quantity": a["quantity"] + buffer,
+                "bufferQuantity": buffer,  # #153
+                "hedge": a.get("hedge"),  # #153: "split" | "buffer" | None
                 "unitPrice": o["unitPrice"],
                 "etaHours": o["etaHours"],
                 "estimatedCost": line_cost,

@@ -143,7 +143,15 @@ const applyRecommendation = async (req, res) => {
         throw new Error("Invalid required shortage quantity");
       }
 
-      if (totalPlannedQuantity > shortageQuantity) {
+      // #153: an urgent job's plan may add one buffer unit per unproven
+      // source on purpose; those don't count towards the shortage.
+      const bufferQuantity = validatedSources.reduce(
+        (total, { source }) =>
+          total + (source.hedge === "buffer" && Number(source.bufferQuantity) === 1 ? 1 : 0),
+        0
+      );
+
+      if (totalPlannedQuantity - bufferQuantity > shortageQuantity) {
         throw new Error("Sourcing allocation exceeds the required shortage");
       }
 

@@ -408,6 +408,59 @@ def assistant_ask(request: AskRequest):
 
 
 # ---------------------------------------------------------------------------
+# #110: usage-based demand forecast. Read-only.
+# ---------------------------------------------------------------------------
+class ForecastRequest(BaseModel):
+    dealershipId: str = Field(min_length=12, max_length=64)
+    horizonDays: int = Field(default=7, ge=1, le=30)
+    partIds: Optional[List[str]] = Field(default=None, max_length=500)
+
+
+@api.post("/forecast/demand")
+def forecast_demand_endpoint(request: ForecastRequest):
+    """Expected units per part for the next horizonDays, from the last 90
+    days of this dealership's repair orders (agent/forecast.py)."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    try:
+        from agent.db import AgentNotConfigured, get_db, to_object_id
+        from agent.forecast import HISTORY_DAYS, forecast_demand, load_usage
+    except ImportError:
+        logger.exception("Forecast packages missing")
+        raise HTTPException(status_code=503, detail="Forecasting is not installed on this service")
+
+    try:
+        db = get_db()
+        did = to_object_id(request.dealershipId)
+        if did is None:
+            raise HTTPException(status_code=400, detail="Invalid dealership")
+        dealership = db.dealerships.find_one({"_id": did}, {"timeZone": 1}) or {}
+        tz = ZoneInfo(dealership.get("timeZone") or "Asia/Kolkata")
+        now = datetime.now(timezone.utc)
+        today = now.astimezone(tz).date()
+        usage = load_usage(db, did, now, tz, part_ids=request.partIds)
+        forecasts = forecast_demand(usage, today, request.horizonDays)
+        if request.partIds:  # parts asked for but never used: zero demand
+            for part_id in request.partIds:
+                forecasts.setdefault(part_id, forecast_demand({part_id: []}, today, request.horizonDays)[part_id])
+        return {
+            "success": True,
+            "from": today.isoformat(),
+            "horizonDays": request.horizonDays,
+            "historyDays": HISTORY_DAYS,
+            "forecasts": [{"partId": pid, **f} for pid, f in forecasts.items()],
+        }
+    except HTTPException:
+        raise
+    except AgentNotConfigured:
+        raise HTTPException(status_code=503, detail="Forecasting is not configured (MONGODB_URI missing)")
+    except Exception:
+        logger.exception("Demand forecast failed")
+        raise HTTPException(status_code=500, detail="Demand forecast failed")
+
+
+# ---------------------------------------------------------------------------
 # #37: warranty-policy RAG and warranty check. Read-only.
 # ---------------------------------------------------------------------------
 class WarrantyAskRequest(BaseModel):

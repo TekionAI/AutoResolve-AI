@@ -9,7 +9,12 @@ const arcEventSchema = new mongoose.Schema(
     eventId: { type: String, required: true, unique: true },
     eventType: {
       type: String,
-      enum: ["parts.eta_changed", "schedule.resequenced", "customer.update_drafted"],
+      enum: [
+        "parts.eta_changed",
+        "schedule.resequenced",
+        "customer.update_drafted",
+        "recall.vehicle_identified", // #133
+      ],
       required: true,
     },
     occurredAt: { type: Date, required: true },

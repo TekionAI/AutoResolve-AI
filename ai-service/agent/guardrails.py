@@ -83,7 +83,14 @@ def check_sources(plan: dict, shortages: List[dict]) -> List[dict]:
         if not isinstance(qty, int) or qty <= 0:
             violations.append(_violation("positive_quantity", f"Bad quantity {qty!r} from {option['sourceName']}."))
             continue
-        if qty > option["availableQuantity"]:
+        # #153: a hedge buffer is one extra unit, on purpose: it must fit what
+        # the source lists, and it doesn't count towards the job
+        buffer = src.get("bufferQuantity") or 0
+        if buffer not in (0, 1) or (buffer and src.get("hedge") != "buffer"):
+            violations.append(_violation("positive_quantity", f"Bad buffer {buffer!r} from {option['sourceName']}."))
+            buffer = 0
+        listed = option.get("listedQuantity", option["availableQuantity"])
+        if qty - buffer > option["availableQuantity"] or (buffer and qty > listed):
             violations.append(_violation(
                 "within_source_stock",
                 f"Orders {qty} x {part['name']} from {option['sourceName']}, which can supply only {option['availableQuantity']}.",
@@ -100,7 +107,7 @@ def check_sources(plan: dict, shortages: List[dict]) -> List[dict]:
                 "respects_manager_rejection",
                 f"Uses {option['sourceName']}, which a manager rejected for this job, while other sources have stock.",
             ))
-        ordered_per_part[part["partId"]] = ordered_per_part.get(part["partId"], 0) + qty
+        ordered_per_part[part["partId"]] = ordered_per_part.get(part["partId"], 0) + qty - buffer
 
     # #71: every alternate counts toward its own part
     alt_qty: Dict[str, int] = {}

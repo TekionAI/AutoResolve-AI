@@ -31,6 +31,7 @@ SUGGESTIONS = [
     "Do we have front brake pads?",
     "What is waiting for approval?",
     "Who is free right now?",
+    "Which vendor is most reliable?",  # #139
 ]
 
 STOPWORDS = {
@@ -82,6 +83,13 @@ def detect_intent(question: str) -> Tuple[str, Optional[str]]:
         return "repair_order", ro.group(0).upper()
     if re.search(r"\b(hi|hello|hey|help|what can you do)\b", q) and len(q.split()) <= 5:
         return "help", None
+    # #139: vendor scorecards ("most reliable vendor", "which supplier is late most")
+    if re.search(r"\b(vendors?|suppliers?)\b", q) and re.search(
+        r"\b(reliab\w*|unreliab\w*|best|worst|trust\w*|on[- ]time|scores?|scorecards?|rank\w*|top|most|least|perform\w*|record)\b", q
+    ):
+        order = "worst" if re.search(r"\b(worst|least|unreliab\w*|bad|poor\w*|late\w*)\b", q) else "best"
+        part = re.search(r"\bfor\s+(.+)$", question, re.IGNORECASE)
+        return "vendor_scores", f"{order}|{extract_part_query(part.group(1)) if part else ''}"
     # #37: warranty policy questions go to the policy RAG
     if re.search(r"\b(warrant\w*|guarantee\w*|covered|coverage|goodwill|aftermarket|genuine|superseded|reman\w*|claims?|wear and tear)\b", q):
         return "warranty", None
@@ -248,6 +256,49 @@ def answer_schedule(data: dict, tz) -> str:
     return "\n".join(lines)
 
 
+def _pct(value) -> Optional[str]:
+    return None if value is None else f"{round(value * 100)}%"
+
+
+def answer_vendor_scores(rows: List[dict], order: str, part: str) -> str:
+    """#139: vendors by their monthly scorecard."""
+    what = f" for {rows[0]['part'] if rows and rows[0].get('part') else part}" if part else ""
+    if not rows:
+        if part:
+            return f"No vendor lists {part} right now, so there is no one to compare."
+        return "No vendor has a scorecard yet. Scores are worked out once a month from received orders."
+    top = rows[0]
+    record = (
+        "no deliveries yet, so this is its starting score"
+        if top.get("basis") == "prior" or not top.get("orders")
+        else ", ".join(x for x in [
+            f"{_pct(top.get('onTimeRate'))} on time" if top.get("onTimeRate") is not None else None,
+            f"{_pct(top.get('fillRate'))} of units delivered" if top.get("fillRate") is not None else None,
+        ] if x) + f" over {_plural(top['orders'], 'order')}"
+    )
+    grade = f" ({top['grade']})" if top.get("grade") else ""
+    headline = "Least reliable" if order == "worst" else "Most reliable"
+    lines = [f"{headline} vendor{what}: {top['name']}, score {top['score']:g}{grade}: {record}."]
+    for r in rows[1:6]:
+        bits = [f"{r['score']:g}" + (f" ({r['grade']})" if r.get("grade") else "")]
+        if r.get("basis") == "prior" or not r.get("orders"):
+            bits.append("no deliveries yet")
+        else:
+            if r.get("onTimeRate") is not None:
+                bits.append(f"{_pct(r['onTimeRate'])} on time")
+            if r.get("avgDelayHours"):
+                bits.append(f"{r['avgDelayHours']:g}h late on average")
+            bits.append(_plural(r["orders"], "order"))
+        lines.append(f"• {r['name']}: {' · '.join(bits)}")
+    month = top.get("month")
+    lines.append(
+        "Scores come from received orders over the last 90 days"
+        + (f" (scored {month})" if month else "")
+        + "; the sourcing plans use them."
+    )
+    return "\n".join(lines)
+
+
 HELP = (
     "I can answer questions about today's work at this dealership from live data, for example:\n"
     "• What needs my attention today?\n"
@@ -255,6 +306,7 @@ HELP = (
     "• Do we have front brake pads? (here, sister stores and vendors)\n"
     "• Which deliveries are late? / What arrives today?\n"
     "• What is waiting for approval? / Who is free right now?\n"
+    "• Which vendor is most reliable for brake pads?\n"
     "• Are brake pads covered under warranty? (answers cite the policy clause)\n"
     "I only read data: approving, ordering and booking stay with you in the app."
 )
@@ -314,6 +366,10 @@ def answer_with_rules(question: str, tools) -> dict:
     elif intent == "schedule_today":
         data = tools.schedule_today()
         text = answer_schedule(data, tz)
+    elif intent == "vendor_scores":  # #139
+        order, _, part = (arg or "best|").partition("|")
+        data = tools.vendor_scores(order, part)
+        text = answer_vendor_scores(data, order, part)
     elif intent == "overview":
         data = tools.overview()
         text = answer_overview(data, tz)
@@ -362,6 +418,10 @@ def _tool_specs(tools) -> List[Tuple[str, str, Callable, Dict[str, str]]]:
          lambda: tools.pending_approvals(), {}),
         ("schedule_today", "Today's bookings (technician, bay, time) and which technicians are free now.",
          lambda: tools.schedule_today(), {}),
+        ("vendor_scores", "Vendors ranked by their monthly scorecard (on-time rate, units delivered, average delay). "
+         "order: 'best' or 'worst'. part: part name words to compare only vendors that stock it, or '' for all.",
+         lambda order="best", part="": tools.vendor_scores("worst" if order == "worst" else "best", part or ""),
+         {"order": "best | worst", "part": "Part name words, or '' for every vendor"}),  # #139
     ]
 
 
