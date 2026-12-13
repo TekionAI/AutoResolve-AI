@@ -6,6 +6,7 @@
 //   POST <ARC_OUTBOUND_URL>
 //   X-ARC-Signature: sha256=<hex of the raw body>
 //   X-ARC-Event: parts.eta_changed | schedule.resequenced | customer.update_drafted
+//                | recall.vehicle_identified (#133)
 //   X-ARC-Event-Id: evt_...
 //   { "eventId", "eventType", "occurredAt", "source": "autoresolve-ai",
 //     "dealer": { "dealerCode" }, "data": { ... } }
@@ -25,7 +26,12 @@ const WebhookEvent = require("../models/WebhookEvent");
 const Dealership = require("../models/Dealership");
 const { signBody, verifySignature } = require("./arcWebhookService");
 
-const OUTBOUND_EVENTS = ["parts.eta_changed", "schedule.resequenced", "customer.update_drafted"];
+const OUTBOUND_EVENTS = [
+  "parts.eta_changed",
+  "schedule.resequenced",
+  "customer.update_drafted",
+  "recall.vehicle_identified", // #133: a customer's car is covered by a recall
+];
 const TIMEOUT_MS = 5000;
 
 const readConfig = (env = process.env) => ({

@@ -10,6 +10,7 @@ const {
 } = require("./sisterStoreService");
 const { failIfOutage } = require("./aiOutage");
 const { roadKm, tripCo2Kg } = require("../utils/emissions");
+const { applyVendorScore } = require("../utils/vendorScore");
 
 // #57: (delivery, price, reliability) weights per manager priority. Same as
 // ai-service PRIORITY_WEIGHTS (main.py and agent/planner.py).
@@ -166,7 +167,9 @@ const findSourceOptions = async (
   }
 
   for (const stock of vendorStock) {
-    options.push({
+    // #137: the monthly scorecard sets reliability, and a proven late
+    // vendor's average delay is added to the time it quotes
+    options.push(applyVendorScore({
       sourceType: "Vendor",
       sourceId: stock.vendor._id,
       sourceName: stock.vendor.name,
@@ -175,7 +178,7 @@ const findSourceOptions = async (
       unitPrice: stock.unitPrice,
       estimatedDeliveryHours: stock.estimatedDeliveryHours,
       reliabilityScore: stock.vendor.reliabilityScore,
-    });
+    }, stock.vendor.scorecard));
     const last = options[options.length - 1];
     last.distanceKm = roadKm(destination?.location, stock.vendor.address); // #59
     last.co2Kg = tripCo2Kg(last.distanceKm);

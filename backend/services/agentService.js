@@ -81,6 +81,8 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
     estimatedCost: s.estimatedCost,
     score: s.score || 0,
     co2Kg: s.co2Kg ?? null, // #59
+    bufferQuantity: s.bufferQuantity === 1 ? 1 : 0, // #153
+    hedge: s.hedge === "split" || s.hedge === "buffer" ? s.hedge : null,
   }));
 
   const best = proposedSources[0];
@@ -139,7 +141,8 @@ const buildRecommendationData = ({ agentResult, shortage, now = new Date() }) =>
   const alt =
     planAlternates.find((a) => a && String(a.forPartId) === partId) || null;
 
-  const allocatedQuantity = proposedSources.reduce((t, s) => t + s.quantity, 0);
+  // #153: a buffer unit is not part of what the job gets
+  const allocatedQuantity = proposedSources.reduce((t, s) => t + s.quantity - (s.bufferQuantity || 0), 0);
   const totalCost = proposedSources.reduce((t, s) => t + (s.estimatedCost || 0), 0);
   const listPrice = Number(shortage.part?.unitPrice || 0);
 

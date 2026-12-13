@@ -7,6 +7,7 @@
 // names, no internal notes, and a masked registration number.
 
 const crypto = require("crypto");
+const { publicLoaner } = require("./loaner");
 
 const STAGES = [
   "Checked in",
@@ -229,6 +230,8 @@ const buildPublicStatus = ({
       city: dealership.location?.city || null,
     },
     timeZone,
+    // #144: loaner car offer or booking (null when none)
+    loaner: publicLoaner(repairOrder.loaner),
     lastUpdated: toDate(repairOrder.updatedAt) || now,
   };
 };

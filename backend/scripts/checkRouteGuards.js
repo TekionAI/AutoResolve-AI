@@ -24,6 +24,7 @@ const PUBLIC = {
   "authRoutes.js POST /resend-verification": "rate limited",
   "authRoutes.js POST /logout": "must clear even an expired cookie",
   "publicStatusRoutes.js GET /status/:token": "customer link; secret token, rate limited",
+  "publicStatusRoutes.js POST /status/:token/loaner": "customer answers the loaner offer (#144); secret token, rate limited",
   "webhookRoutes.js POST /arc/repair-order": "Tekion ARC; HMAC signature checked on the raw body",
   "webhookRoutes.js POST /arc/events-receiver": "stand-in ARC receiver; HMAC signature checked",
 };

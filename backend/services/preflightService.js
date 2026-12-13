@@ -31,6 +31,7 @@ const PreflightRun = require("../models/PreflightRun");
 const Part = require("../models/Parts");
 const { OPEN_STATUSES } = require("../models/IncomingStock");
 const { heldFor, freeQuantity, notifyStaff } = require("./stockAllocationService");
+const { groupByDay } = require("../utils/shortageForecast");
 
 const ARRIVAL_BUFFER_MINUTES = 60; // a part must be in an hour before the slot
 const LIKELY_MIN_SAMPLES = 3; // past jobs of a type needed before we learn
@@ -225,13 +226,9 @@ const loadBookings = async (dealershipId, from, to) => {
   return ros.map((ro) => ({ repairOrder: ro, startsAt: startByRo.get(idOf(ro._id)) || ro.scheduledStart }));
 };
 
-const checkTomorrow = async (dealershipId, { now = new Date() } = {}) => {
-  const dealership = await Dealership.findById(dealershipId).select("name timeZone weeklyOffs");
-  if (!dealership) throw new Error("Dealership not found");
-
-  const day = nextWorkingDay(now, dealership.timeZone, dealership.weeklyOffs);
-  const from = day.toJSDate();
-  const to = day.plus({ days: 1 }).toJSDate();
+// Checks every booking from `from` up to `to` (bookings handled in start
+// order, so shelf stock goes to the earliest job first).
+const checkRange = async (dealershipId, dealership, from, to, now) => {
   const bookings = await loadBookings(dealershipId, from, to);
 
   const roIds = bookings.map((b) => b.repairOrder._id);
@@ -259,7 +256,7 @@ const checkTomorrow = async (dealershipId, { now = new Date() } = {}) => {
     Part.find({ _id: { $in: allParts } }).select("partNumber name"),
   ]);
 
-  const results = assessBookings({
+  return assessBookings({
     bookings,
     inventory: new Map(inventories.map((inv) => [idOf(inv.part), inv])),
     incoming: deliveries.map((d) => ({
@@ -272,8 +269,40 @@ const checkTomorrow = async (dealershipId, { now = new Date() } = {}) => {
     likely,
     partInfo: new Map(partDocs.map((p) => [idOf(p._id), { partNumber: p.partNumber, name: p.name }])),
   });
+};
 
+const loadPreflightDealership = async (dealershipId) => {
+  const dealership = await Dealership.findById(dealershipId).select("name timeZone weeklyOffs");
+  if (!dealership) throw new Error("Dealership not found");
+  return dealership;
+};
+
+const checkTomorrow = async (dealershipId, { now = new Date() } = {}) => {
+  const dealership = await loadPreflightDealership(dealershipId);
+  const day = nextWorkingDay(now, dealership.timeZone, dealership.weeklyOffs);
+  const results = await checkRange(dealershipId, dealership, day.toJSDate(), day.plus({ days: 1 }).toJSDate(), now);
   return { dealership, forDate: day.toISODate(), results, summary: summarize(results) };
+};
+
+// #108: the same check over the next `days` days (from the next working
+// day), so a part needed on Thursday can still be ordered on Monday.
+const WEEK_DAYS = 7;
+const checkWeek = async (dealershipId, { now = new Date(), days = WEEK_DAYS } = {}) => {
+  const dealership = await loadPreflightDealership(dealershipId);
+  const first = nextWorkingDay(now, dealership.timeZone, dealership.weeklyOffs);
+  const end = first.plus({ days });
+  const results = await checkRange(dealershipId, dealership, first.toJSDate(), end.toJSDate(), now);
+  const timeZone = dealership.timeZone || "Asia/Kolkata";
+  return {
+    dealership,
+    timeZone,
+    from: first.toISODate(),
+    to: end.minus({ days: 1 }).toISODate(),
+    days,
+    results,
+    summary: summarize(results),
+    byDay: groupByDay(results, timeZone),
+  };
 };
 
 // Asks the agent for an "order now" plan for each at-risk booking that has
@@ -384,6 +413,14 @@ const tickOnce = async ({ now = new Date(), config = readConfig() } = {}) => {
   const due = await dueDealerships(now, config);
   for (const dealershipId of due) {
     await runPreflight(dealershipId, { now, trigger: "auto" });
+    // #111: then the 7-day forecast: plans for later bookings at risk and
+    // "order ahead" for parts the usual demand will run out of. Required
+    // here: shortageForecastService builds on this file.
+    try {
+      await require("./shortageForecastService").startEarlySourcing(dealershipId, { now, trigger: "auto" });
+    } catch (error) {
+      console.error("Early sourcing failed:", error.message);
+    }
   }
   return due.length;
 };
@@ -426,6 +463,8 @@ module.exports = {
   summarize,
   describe,
   checkTomorrow,
+  checkWeek,
+  requestPlans,
   runPreflight,
   getTomorrow,
   tickOnce,

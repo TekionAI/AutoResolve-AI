@@ -3,7 +3,7 @@
 // ₹ per RO, stall-to-resolution time and idle hours recovered, for today
 // and this week.
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, IndianRupee, Timer, Clock3, Radio } from 'lucide-react';
+import { CheckCircle2, IndianRupee, Timer, Clock3, Radio, ShieldCheck } from 'lucide-react';
 
 import api from '../../services/api';
 import useAutoRefresh from '../../hooks/useAutoRefresh';
@@ -100,6 +100,23 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
         ? `${plural(k.jobsPulledForward, 'job')} pulled into time that would have waited on parts`
         : 'From schedule plans applied',
     },
+    {
+      // #113: pre-flight warnings that held vs jobs that stalled on parts
+      title: 'Stalls prevented vs happened',
+      icon: ShieldCheck,
+      accent: 'text-success',
+      border: 'border-success/30',
+      value: k?.stallPrevention
+        ? `${k.stallPrevention.prevented} vs ${k.stallPrevention.happened}`
+        : '–',
+      detail: k?.stallPrevention
+        ? k.stallPrevention.prevented + k.stallPrevention.happened
+          ? `${plural(k.stallPrevention.prevented, 'warned booking')} went ahead without a parts stall; ${plural(k.stallPrevention.happened, 'job')} stalled on parts ${periodWord}` +
+            (k.stallPrevention.upcoming ? ` · ${k.stallPrevention.upcoming} warned booking${k.stallPrevention.upcoming === 1 ? '' : 's'} still ahead` : '')
+          : `No warned bookings or parts stalls ${periodWord} yet` +
+            (k.stallPrevention.upcoming ? ` · ${k.stallPrevention.upcoming} warned booking${k.stallPrevention.upcoming === 1 ? '' : 's'} still ahead` : '')
+        : 'Pre-flight warnings that held vs parts stalls',
+    },
   ];
 
   return (
@@ -125,7 +142,7 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
         </div>
       </div>
 
-      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {tiles.map(({ title, icon: Icon, accent, border, value, detail }) => (
           <div
             key={title}

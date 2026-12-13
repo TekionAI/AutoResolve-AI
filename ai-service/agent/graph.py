@@ -346,14 +346,20 @@ def decide(state: AgentState) -> dict:
 
 def schedule(state: AgentState) -> dict:
     tools, ro, dealership = state["tools"], state["ro"], state["dealership"]
-    plan = planner.assemble_plan(state["shortages"], state["decision"])
+    # #153: an urgent job doesn't rely on an unproven source alone
+    decision, hedge_notes = planner.hedge_unproven(state["shortages"], state["decision"], ro.get("priority"))
+    plan = planner.assemble_plan(state["shortages"], decision)
     plan["priority"] = _priority(state)  # #57
     plan["costComparison"] = planner.cost_comparison(state["shortages"], plan, _labour_rate(state))  # #28
     plan["warnings"] = (
-        planner.fill_warnings(plan, state["shortages"])  # #27
+        hedge_notes
+        + planner.fill_warnings(plan, state["shortages"])  # #27
         + planner.history_warnings(plan, state["shortages"])  # #46
     )
+    plan["hedged"] = bool(hedge_notes)
     trace = []
+    if hedge_notes:
+        trace.append(_step("hedge_unproven", " ".join(hedge_notes), clock.perf_counter()))
     now = state.get("now") or datetime.now(timezone.utc)
 
     schedule_data = None

@@ -42,6 +42,7 @@ const pickNewRepairOrderInput = (body = {}) =>
             make: body.vehicle.make,
             model: body.vehicle.model,
             registrationNumber: body.vehicle.registrationNumber,
+            vin: body.vehicle.vin, // #129 recall matching
             mileage: body.vehicle.mileage,
             saleDate: body.vehicle.saleDate, // #75
             extendedWarranty: body.vehicle.extendedWarranty, // #75
@@ -406,6 +407,7 @@ const EDITABLE_PATHS = new Set([
   "vehicle.make",
   "vehicle.model",
   "vehicle.registrationNumber",
+  "vehicle.vin", // #129
   "vehicle.mileage",
   "vehicle.saleDate", // #75
   "vehicle.extendedWarranty", // #75

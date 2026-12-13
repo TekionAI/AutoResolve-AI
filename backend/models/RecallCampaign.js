@@ -48,6 +48,38 @@ const recallCampaignSchema = new mongoose.Schema(
       enum: ["Active", "Closed"],
       default: "Active",
     },
+
+    // #129: vehicles found by the last scan of our repair orders. key is
+    // "VIN:..." or "REG:..." so each vehicle is listed (and announced, #133) once.
+    affectedVehicles: [
+      {
+        _id: false,
+        key: { type: String, required: true },
+        vin: { type: String, default: null },
+        registrationNumber: { type: String, default: null },
+        make: { type: String, default: null },
+        model: { type: String, default: null },
+        customerName: { type: String, default: null },
+        lastRepairOrder: { type: mongoose.Schema.Types.ObjectId, ref: "RepairOrder", default: null },
+        lastRoNumber: { type: String, default: null },
+        lastVisit: { type: Date, default: null },
+        // "vin" = VIN inside a range; "model" = model listed, VIN to be checked
+        confidence: { type: String, enum: ["vin", "model"], default: "model" },
+        alreadyFixed: { type: Boolean, default: false },
+        identifiedAt: { type: Date, default: Date.now },
+      },
+    ],
+    lastScannedAt: { type: Date, default: null },
+
+    // #130: bulk part orders placed for this campaign
+    partsOrders: [
+      {
+        _id: false,
+        incomingStock: { type: mongoose.Schema.Types.ObjectId, ref: "IncomingStock" },
+        orderedAt: { type: Date, default: Date.now },
+        orderedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+      },
+    ],
   },
   {
     timestamps: true,

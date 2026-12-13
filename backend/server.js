@@ -29,6 +29,7 @@ const groupRoutes = require("./routes/groupRoutes");
 const publicStatusRoutes = require("./routes/publicStatusRoutes");
 const assistantRoutes = require("./routes/assistantRoutes");
 const preflightRoutes = require("./routes/preflightRoutes");
+const recallRoutes = require("./routes/recallRoutes");
 const arcEventRoutes = require("./routes/arcEventRoutes");
 const transferRoutes = require("./routes/transferRoutes");
 const rebalanceSettingsRoutes = require("./routes/rebalanceSettingsRoutes");
@@ -107,6 +108,7 @@ app.use("/api/incoming-stock", incomingStockRoutes);
 app.use("/api/kpis", kpiRoutes);
 app.use("/api/group", groupRoutes);
 app.use("/api/preflight", preflightRoutes);
+app.use("/api/recalls", recallRoutes); // #129-#133
 app.use("/api/rebalance-settings", rebalanceSettingsRoutes);
 app.use("/api/arc-events", arcEventRoutes);
 app.use("/api/transfers", transferRoutes);
@@ -159,6 +161,7 @@ app.use(errorHandler);
 
 const { startStallWatcher } = require("./services/stallWatcher");
 const { startPreflightScheduler } = require("./services/preflightService");
+const { startVendorScoreScheduler } = require("./services/vendorScoreService");
 
 const PORT = process.env.PORT || 5000;
 
@@ -181,6 +184,8 @@ const startServer = async () => {
   startStallWatcher();
   // #47: every evening, checks tomorrow's bookings for parts that won't be there
   startPreflightScheduler();
+  // #136: monthly vendor scorecards (feed the sourcing rankers, #137)
+  startVendorScoreScheduler();
 };
 
 startServer();

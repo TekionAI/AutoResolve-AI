@@ -112,6 +112,11 @@ const recommendationSchema = new mongoose.Schema(
           default: 0,
         },
         co2Kg: { type: Number, default: null }, // #59
+        // #153: urgent job + unproven source. bufferQuantity (0 or 1) is an
+        // extra unit inside `quantity` that isn't for the job; hedge says
+        // why this line looks the way it does ("split" | "buffer").
+        bufferQuantity: { type: Number, default: 0, min: 0, max: 1 },
+        hedge: { type: String, enum: ["split", "buffer", null], default: null },
       },
     ],
     sourcingOptions: [

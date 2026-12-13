@@ -69,6 +69,9 @@ Rules:
   a source with a fillRate below 0.8 as a risk. fillRateBasis "prior" means the
   source has no delivery record yet (its fillRate is the average of known
   sources) and "blended" means only a few orders: call such a source unproven.
+- vendorScorecard is the vendor's monthly score across the dealer group (on-time
+  rate, share of units delivered, average delay). reliability already equals its
+  score; quote the on-time rate when it explains a choice.
 - deliveryHours already allows for each source's record of late deliveries
   (quotedDeliveryHours is what the supplier promised); plan with deliveryHours.
   learnedFromHistory says what past deliveries and manager decisions taught us:
@@ -179,6 +182,7 @@ def _context_for_model(ro: dict, shortages: List[dict], labour_rate: float, prio
                         "deliveryHours": o["etaHours"],
                         "quotedDeliveryHours": o.get("quotedEtaHours", o["etaHours"]),
                         "reliability": o["reliabilityScore"],
+                        "vendorScorecard": o.get("vendorScore"),  # #137
                         "score": o.get("score"),
                         "learnedFromHistory": o.get("learned") or [],
                         "rejectedByManagerForThisJob": bool(o.get("rejectedHere")),
