@@ -3,7 +3,7 @@
 // screen (#84) with its details filled in and the checks already run.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ClipboardCheck, TriangleAlert, XCircle } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, AlertTriangle, XCircle } from 'lucide-react';
 
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -92,7 +92,7 @@ export default function ClaimsToReviewCard() {
 
               <ul className="mt-2 space-y-1">
                 {claim.issues.slice(0, MAX_ISSUES_SHOWN).map((issue, i) => {
-                  const Icon = issue.status === 'fail' ? XCircle : TriangleAlert;
+                  const Icon = issue.status === 'fail' ? XCircle : AlertTriangle;
                   return (
                     <li key={`${issue.id}-${i}`} className="flex items-start gap-2 text-sm text-ink-2">
                       <Icon

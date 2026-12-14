@@ -10,7 +10,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
-  TriangleAlert,
+  AlertTriangle,
   X,
   XCircle
 } from 'lucide-react';
@@ -37,7 +37,7 @@ const EMPTY = {
 
 const STATUS = {
   pass: { icon: CheckCircle2, label: 'Pass', box: 'border-success/40 bg-success/5', text: 'text-success' },
-  warn: { icon: TriangleAlert, label: 'Review', box: 'border-warning/40 bg-warning/5', text: 'text-warning' },
+  warn: { icon: AlertTriangle, label: 'Review', box: 'border-warning/40 bg-warning/5', text: 'text-warning' },
   fail: { icon: XCircle, label: 'Fix', box: 'border-error/40 bg-error/5', text: 'text-error' }
 };
 
