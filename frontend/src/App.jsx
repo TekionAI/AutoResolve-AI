@@ -25,6 +25,7 @@ import Analytics from './pages/Analytics';
 import Users from './pages/Users';
 import Receiving from './pages/Receiving';
 import ArcEventLog from './pages/ArcEventLog';
+import ClaimReadiness from './pages/ClaimReadiness';
 import OpsPanel from './pages/OpsPanel';
 import GroupDashboard from './pages/GroupDashboard';
 
@@ -118,6 +119,12 @@ export default function App() {
         <Route path="arc-events" element={
           <RoleRoute allowedRoles={['Manager', 'Service Advisor']}>
             <ArcEventLog />
+          </RoleRoute>
+        } />
+
+        <Route path="claim-readiness" element={
+          <RoleRoute allowedRoles={['Manager', 'Service Advisor']}>
+            <ClaimReadiness />
           </RoleRoute>
         } />
 
