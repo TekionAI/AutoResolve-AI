@@ -13,6 +13,11 @@
 //   rupeesPerRo           rupeesRecovered / repair orders with an applied plan
 //   avgResolutionMinutes  average detected -> resolved time of stalls
 //                         resolved in the period
+// #89 (warranty claims, decided by the manufacturer in the period):
+//   claimRejectionRate    rejected / (approved + rejected)
+//   claimRupeesRecovered  value of the APPROVED claims: labour hours x labour
+//                         rate + parts at their unit price. This is money the
+//                         manufacturer paid back, not an estimate.
 // #113:
 //   stallPrevention       bookings the pre-flight check warned about that
 //                         went ahead without a parts stall, vs jobs that
@@ -21,6 +26,7 @@ const mongoose = require("mongoose");
 const { DateTime } = require("luxon");
 const StallEvent = require("../models/StallEvent");
 const Recommendation = require("../models/Recommendation");
+const WarrantyClaim = require("../models/WarrantyClaim");
 const Dealership = require("../models/Dealership");
 const PreflightRun = require("../models/PreflightRun");
 const { stallPreventionStats } = require("../utils/stallPrevention");
@@ -44,12 +50,27 @@ const decidedTime = (rec) => new Date(rec.reviewedAt || rec.appliedAt || rec.upd
 
 const DECIDED = ["Approved", "Applied", "Rejected"];
 
+// #89: when the manufacturer decided a claim (older records fall back to their last update).
+const claimDecidedTime = (claim) => new Date(claim.decidedAt || claim.updatedAt);
+
+// #89: what a claim is worth: labour at the dealership rate plus the parts.
+const claimValue = (claim, labourRatePerHour) => {
+  const labour = Math.max(0, Number(claim.labourHours) || 0) * labourRatePerHour;
+  const parts = (claim.parts || []).reduce(
+    (total, line) =>
+      total + Math.max(0, Number(line.quantity) || 0) * Math.max(0, Number(line.part?.unitPrice) || 0),
+    0
+  );
+  return labour + parts;
+};
+
 // Pure (unit tested): turns the period's records into the tile values.
 const computeKpis = ({
   stallEvents = [],
   appliedPlans = [],
   decidedPlans = [],
   resolvedStalls = [],
+  decidedClaims = [],
   labourRatePerHour = DEFAULT_LABOUR_RATE,
   since,
 }) => {
@@ -92,7 +113,25 @@ const computeKpis = ({
     ? Math.round(durations.reduce((t, m) => t + m, 0) / durations.length)
     : null;
 
+  // #89: claim rejection rate and ₹ recovered
+  const claimsInPeriod = decidedClaims.filter(
+    (claim) => ["Approved", "Rejected"].includes(claim.status) && inPeriod(claimDecidedTime(claim))
+  );
+  const claimsApproved = claimsInPeriod.filter((claim) => claim.status === "Approved");
+  const claimsRejected = claimsInPeriod.length - claimsApproved.length;
+  const claimRejectionRate = claimsInPeriod.length
+    ? Math.round((claimsRejected / claimsInPeriod.length) * 1000) / 1000
+    : null;
+  const claimRupeesRecovered = Math.round(
+    claimsApproved.reduce((total, claim) => total + claimValue(claim, labourRatePerHour), 0)
+  );
+
   return {
+    claimsDecided: claimsInPeriod.length,
+    claimsApproved: claimsApproved.length,
+    claimsRejected,
+    claimRejectionRate,
+    claimRupeesRecovered,
     stallsCaught: stallEvents.length,
     stallsResolved: stallEvents.filter((event) => event.status === "Resolved").length,
     stallsOpen: stallEvents.filter((event) => event.status === "Open").length,
@@ -142,7 +181,7 @@ const plansForDealership = (dealershipId, match) =>
   ]);
 
 const getKpis = async (dealershipId, dealership, since) => {
-  const [stallEvents, resolvedStalls, appliedPlans, decidedPlans] = await Promise.all([
+  const [stallEvents, resolvedStalls, appliedPlans, decidedPlans, decidedClaims] = await Promise.all([
     StallEvent.find({ dealership: dealershipId, detectedAt: { $gte: since } }).select("status").lean(),
     StallEvent.find({ dealership: dealershipId, status: "Resolved", resolvedAt: { $gte: since } })
       .select("detectedAt resolvedAt")
@@ -159,6 +198,14 @@ const getKpis = async (dealershipId, dealership, since) => {
         { reviewedAt: null, appliedAt: null, updatedAt: { $gte: since } },
       ],
     }),
+    WarrantyClaim.find({
+      dealership: dealershipId,
+      status: { $in: ["Approved", "Rejected"] },
+      $or: [{ decidedAt: { $gte: since } }, { decidedAt: null, updatedAt: { $gte: since } }],
+    })
+      .select("status labourHours parts decidedAt updatedAt")
+      .populate("parts.part", "unitPrice")
+      .lean(),
   ]);
 
   const stallPrevention = await getStallPrevention(dealershipId, since);
@@ -171,6 +218,7 @@ const getKpis = async (dealershipId, dealership, since) => {
       resolvedStalls,
       appliedPlans,
       decidedPlans,
+      decidedClaims,
       labourRatePerHour: dealership?.labourRatePerHour || DEFAULT_LABOUR_RATE,
       since,
     }),

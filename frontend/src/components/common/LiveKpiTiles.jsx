@@ -3,7 +3,7 @@
 // ₹ per RO, stall-to-resolution time and idle hours recovered, for today
 // and this week.
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, IndianRupee, Timer, Clock3, Radio, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, IndianRupee, Timer, Clock3, Radio, ShieldCheck, ClipboardX } from 'lucide-react';
 
 import api from '../../services/api';
 import useAutoRefresh from '../../hooks/useAutoRefresh';
@@ -117,6 +117,21 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
             (k.stallPrevention.upcoming ? ` · ${k.stallPrevention.upcoming} warned booking${k.stallPrevention.upcoming === 1 ? '' : 's'} still ahead` : '')
         : 'Pre-flight warnings that held vs parts stalls',
     },
+    {
+      // #89: warranty claims the manufacturer decided, and the money paid back
+      title: 'Claim rejection rate',
+      icon: ClipboardX,
+      accent: 'text-error',
+      border: 'border-error/30',
+      value: k?.claimRejectionRate === null || k?.claimRejectionRate === undefined
+        ? '–'
+        : `${Math.round(k.claimRejectionRate * 100)}%`,
+      detail: k
+        ? k.claimsDecided
+          ? `${k.claimsRejected} of ${plural(k.claimsDecided, 'claim')} rejected ${periodWord} · ${formatRupees(k.claimRupeesRecovered)} recovered from ${plural(k.claimsApproved, 'approved claim')}`
+          : `No claims decided ${periodWord} yet`
+        : 'Share of warranty claims rejected, and ₹ recovered from approved ones',
+    },
   ];
 
   return (
@@ -142,7 +157,7 @@ export default function LiveKpiTiles({ defaultPeriod = 'today' }) {
         </div>
       </div>
 
-      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="stat-grid grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tiles.map(({ title, icon: Icon, accent, border, value, detail }) => (
           <div
             key={title}

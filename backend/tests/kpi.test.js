@@ -138,3 +138,44 @@ test("the week starts on Monday midnight in the dealership's time zone", () => {
   const now = new Date("2026-11-29T07:30:00Z");
   assert.equal(startOfWeek("Asia/Kolkata", now).toISOString(), "2026-11-22T18:30:00.000Z");
 });
+
+// #89: warranty claims decided in the period
+const claim = (status, labourHours, parts, decidedAt) => ({ status, labourHours, parts, decidedAt });
+const line = (quantity, unitPrice) => ({ quantity, part: { unitPrice } });
+
+test("claim rejection rate counts only claims decided in the period", () => {
+  const kpis = computeKpis({
+    decidedClaims: [
+      claim("Approved", 2, [line(1, 1000)], new Date("2026-11-29T10:00:00+05:30")),
+      claim("Approved", 1, [], new Date("2026-11-29T12:00:00+05:30")),
+      claim("Rejected", 3, [], new Date("2026-11-29T14:00:00+05:30")),
+      claim("Rejected", 1, [], new Date("2026-11-28T14:00:00+05:30")), // yesterday
+      claim("Draft", 1, [], new Date("2026-11-29T09:00:00+05:30")), // not decided
+    ],
+    since,
+  });
+  assert.equal(kpis.claimsDecided, 3);
+  assert.equal(kpis.claimsApproved, 2);
+  assert.equal(kpis.claimsRejected, 1);
+  assert.equal(kpis.claimRejectionRate, 0.333);
+});
+
+test("₹ recovered = value of approved claims: labour x rate + parts", () => {
+  const kpis = computeKpis({
+    decidedClaims: [
+      claim("Approved", 2, [line(2, 500)], new Date("2026-11-29T10:00:00+05:30")), // 2 x 1500 + 2 x 500 = 4000
+      claim("Approved", 1, [], new Date("2026-11-29T12:00:00+05:30")), // 1500
+      claim("Rejected", 5, [line(1, 9000)], new Date("2026-11-29T14:00:00+05:30")), // not recovered
+    ],
+    labourRatePerHour: 1500,
+    since,
+  });
+  assert.equal(kpis.claimRupeesRecovered, 5500);
+});
+
+test("no decided claims gives no rate, not 0%", () => {
+  const kpis = computeKpis({ decidedClaims: [], since });
+  assert.equal(kpis.claimRejectionRate, null);
+  assert.equal(kpis.claimRupeesRecovered, 0);
+  assert.equal(kpis.claimsDecided, 0);
+});
