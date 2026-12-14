@@ -31,6 +31,7 @@ const assistantRoutes = require("./routes/assistantRoutes");
 const preflightRoutes = require("./routes/preflightRoutes");
 const recallRoutes = require("./routes/recallRoutes");
 const arcEventRoutes = require("./routes/arcEventRoutes");
+const claimReadinessRoutes = require("./routes/claimReadinessRoutes");
 const transferRoutes = require("./routes/transferRoutes");
 const rebalanceSettingsRoutes = require("./routes/rebalanceSettingsRoutes");
 const { getAgentHealth } = require("./services/agentHealth");
@@ -111,6 +112,7 @@ app.use("/api/preflight", preflightRoutes);
 app.use("/api/recalls", recallRoutes); // #129-#133
 app.use("/api/rebalance-settings", rebalanceSettingsRoutes);
 app.use("/api/arc-events", arcEventRoutes);
+app.use("/api/claim-readiness", claimReadinessRoutes);
 app.use("/api/transfers", transferRoutes);
 app.use("/api/demo", demoRoutes);
 // #48: Ask AutoResolve chat
