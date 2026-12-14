@@ -14,6 +14,7 @@ import {
   Settings,
   PackageCheck,
   Webhook,
+  ClipboardCheck,
   Activity,
   Building2,
   X
@@ -31,6 +32,7 @@ const navItems = [
   { icon: BrainCircuit, label: 'AI Decision Centre', path: '/ai-decision-centre', roles: ['Manager', 'Service Advisor'] },
   { icon: CalendarClock, label: 'Smart Scheduling', path: '/scheduling', roles: ['Manager', 'Service Advisor'] },
   { icon: Webhook, label: 'ARC Event Log', path: '/arc-events', roles: ['Manager', 'Service Advisor'] },
+  { icon: ClipboardCheck, label: 'Claim Readiness', path: '/claim-readiness', roles: ['Manager', 'Service Advisor'] },
   { icon: LineChart, label: 'Analytics', path: '/analytics', roles: ['Manager'] },
   { icon: Building2, label: 'Dealer Group', path: '/group', roles: ['Manager'] },
   { icon: Users, label: 'Users', path: '/users', roles: ['Manager'] },

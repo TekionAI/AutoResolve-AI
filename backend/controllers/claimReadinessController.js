@@ -5,6 +5,7 @@ const axios = require("axios");
 
 const { aiServiceUrl, serviceHeaders } = require("../services/agentService");
 const { failIfOutage } = require("../services/aiOutage");
+const { listClaimsToReview } = require("../services/claimReviewService");
 
 const text = (value, max) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -116,4 +117,20 @@ const getClaimRuleOptions = async (req, res) => {
   }
 };
 
-module.exports = { checkClaim, getClaimRuleOptions };
+// GET /api/claim-readiness/to-review  (#85: draft claims that still have issues)
+const getClaimsToReview = async (req, res) => {
+  try {
+    const data = await listClaimsToReview(req.user.dealership, {
+      fresh: req.query.fresh === "true",
+    });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    console.warn("Claims to review failed:", error.response?.status || error.code || error.message);
+    return res.status(503).json({
+      success: false,
+      message: "The claims to review are not available right now.",
+    });
+  }
+};
+
+module.exports = { checkClaim, getClaimRuleOptions, getClaimsToReview };

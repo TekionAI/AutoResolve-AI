@@ -7,6 +7,7 @@ import Loading from '../components/common/Loading';
 import LiveKpiTiles from '../components/common/LiveKpiTiles';
 import TomorrowRiskCard from '../components/common/TomorrowRiskCard';
 import TransferRequestsCard from '../components/common/TransferRequestsCard';
+import ClaimsToReviewCard from '../components/common/ClaimsToReviewCard';
 import useAutoRefresh, { notifyDataChanged } from '../hooks/useAutoRefresh';
 import { demoService } from '../services/demoService';
 import { toast } from 'react-toastify';
@@ -261,6 +262,9 @@ export default function Dashboard() {
 
       {/* Task #51: sister-store transfer requests (approve / decline) */}
       <TransferRequestsCard />
+
+      {/* Task #85: draft warranty claims that still have issues */}
+      <ClaimsToReviewCard />
 
       {/* KPI Cards */}
 
