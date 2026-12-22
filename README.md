@@ -3,7 +3,7 @@
 > **TekQubit 2026 Hackathon — Theme 1**  
 > AI agent that detects spare-parts shortages, finds alternative sources, and re-optimises automotive service-bay schedules — all without a human dispatcher.
 
-**Live demo:** https://autoresolve-ai-qwfc.onrender.com/
+**Live demo:** https://autoresolve-ai-qwfc.onrender.com
 **Backend API:** https://autoresolve-ai-backend.onrender.com 
 **AI service:** https://autoresolve-ai-service.onrender.com
 
